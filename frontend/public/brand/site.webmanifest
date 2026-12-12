@@ -1,0 +1,14 @@
+{
+  "name": "Kalpit News",
+  "short_name": "Kalpit News",
+  "description": "India & the world, every minute.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0C399C",
+  "icons": [
+    { "src": "/brand/png/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/png/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/brand/png/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

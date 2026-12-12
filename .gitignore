@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+*.log
+venv/
+.venv/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Security audit report (contains weaknesses and evidence)
+AUDIT.md
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/

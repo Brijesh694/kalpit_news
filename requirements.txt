@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+gunicorn
+pydantic
+pydantic-settings
+python-dotenv
+httpx
+requests
+cachetools
+rich
+sqlalchemy
+psycopg2-binary
+pyjwt
+google-auth
+feedparser
+typing-extensions
+psutil
