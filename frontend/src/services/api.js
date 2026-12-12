@@ -200,6 +200,16 @@ export async function loginAdmin(username, password) {
   return data;
 }
 
+export async function verifyAdminTotp(challengeToken, code) {
+  const data = await requestJson('/api/v1/auth/totp/verify', {
+    method: 'POST',
+    credentials: 'include',
+    body: JSON.stringify({ challenge_token: challengeToken, code }),
+  });
+  rememberAdminSession(data);
+  return data;
+}
+
 function rememberAdminSession(data) {
   if (!data?.access_token) return;
   try {
@@ -266,14 +276,16 @@ export function trackVisit(payload) {
   } catch {}
   let sid = null;
   try {
-    sid = sessionStorage.getItem('kn_sid');
+    sid = localStorage.getItem('kn_vid') || sessionStorage.getItem('kn_sid');
     if (!sid) {
       sid = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-      sessionStorage.setItem('kn_sid', sid);
     }
+    try { localStorage.setItem('kn_vid', sid); } catch {}
+    try { sessionStorage.setItem('kn_sid', sid); } catch {}
   } catch {}
   return fetch(apiUrl('/api/v1/analytics/track'), {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     keepalive: Boolean(payload?.is_heartbeat),
     body: JSON.stringify({ timezone: tz, session_id: sid, ...payload }),

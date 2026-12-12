@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Bookmark,
   Calendar,
   Menu,
   Search,
@@ -32,8 +31,6 @@ export default function Navbar({
   setSearchQuery,
   onSearchSubmit,
   onGoHome,
-  bookmarkCount = 0,
-  onOpenBookmarks,
   reader = null,
   onOpenLogin,
   onLogoutReader,
@@ -202,28 +199,6 @@ export default function Navbar({
             ) : (
               <Sun className="w-5 h-5" />
             )}
-          </button>
-
-          {/* Saved Articles */}
-          <button
-            type="button"
-            onClick={onOpenBookmarks}
-            aria-label="Saved articles"
-            title="Saved articles"
-            className="h-10 px-2 sm:px-3 rounded-[6px] border border-[var(--kn-divider)] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[var(--kn-blue)] cursor-pointer"
-          >
-            <Bookmark className="w-4 h-4 text-[var(--kn-blue)]" />
-
-            <span className="hidden sm:inline">
-              Saved
-            </span>
-
-            {bookmarkCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-[#0C399C] text-white text-[10px] font-bold tabular-nums">
-                {bookmarkCount}
-              </span>
-            )}
-
           </button>
 
           {/* User Login - Icon Only */}

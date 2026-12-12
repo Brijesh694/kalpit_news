@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Image as ImageIcon } from 'lucide-react';
 import { readImageFile } from '../../utils/readImageFile';
 
@@ -50,7 +50,7 @@ function MediaEditor({ asset, mode, error, onSave, onClose }) {
         <p className="text-sm text-[var(--text-muted)]">
           Changes apply to all {asset.usages.length} {asset.usages.length === 1 ? 'article' : 'articles'} using this image.
         </p>
-        <img src={asset.url} alt={asset.article.image_alt_text || asset.article.title} className="max-h-44 w-full rounded-lg object-cover" />
+        <img src={asset.url} alt={asset.article.image_alt_text || asset.article.title} className="max-h-44 w-full rounded-lg bg-slate-900/10 object-contain" />
         {replace && (
           <label className="block space-y-1 text-sm">
             <span>New PNG, JPEG, or WebP file (up to 5 MB)</span>
@@ -110,7 +110,7 @@ export default function MediaPage({ articles = [], onSave, error }) {
           {visible.map((asset) => (
             <section key={asset.url} className="vd-card overflow-hidden">
               <div className="aspect-[16/10] overflow-hidden bg-slate-900/10">
-                <img src={asset.url} alt={asset.article.image_alt_text || asset.article.title} loading="lazy" className="h-full w-full object-cover" />
+                <img src={asset.url} alt={asset.article.image_alt_text || asset.article.title} loading="lazy" className="h-full w-full object-contain" />
               </div>
               <div className="space-y-3 p-4 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">

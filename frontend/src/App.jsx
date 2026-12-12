@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowUp, Bookmark, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp } from 'lucide-react';
 import Navbar from './components/Navbar';
 import HeroBlock from './components/HeroBlock';
 import NewsCard from './components/NewsCard';
@@ -26,7 +26,6 @@ import {
 const ArticleDetail = lazy(() => import('./components/ArticleDetail'));
 const AdminPortal = lazy(() => import('./views/AdminPortal'));
 
-const BOOKMARKS_KEY = 'kalpit_news_bookmarks';
 const LIKED_KEY = 'kalpit_news_likes';
 
 function parseRoute() {
@@ -58,10 +57,6 @@ export default function App() {
   const [shareTarget, setShareTarget] = useState(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
-  const [bookmarksOpen, setBookmarksOpen] = useState(false);
-  const [bookmarks, setBookmarks] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || '[]'); } catch { return []; }
-  });
   const [likedMap, setLikedMap] = useState(() => {
     try { return JSON.parse(localStorage.getItem(LIKED_KEY) || '{}'); } catch { return {}; }
   });
@@ -92,7 +87,18 @@ export default function App() {
 
   useEffect(() => { refreshTaxonomy().catch(() => {}); }, [refreshTaxonomy]);
   const refreshSiteSettings = useCallback(async () => { setSiteSettings(await fetchSiteSettings()); }, []);
-  useEffect(() => { refreshSiteSettings().catch(() => {}); }, [refreshSiteSettings]);
+  useEffect(() => {
+    refreshSiteSettings().catch(() => {});
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshSiteSettings().catch(() => {});
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshSiteSettings]);
 
   const navigate = useCallback((path) => {
     if (window.location.pathname !== path) window.history.pushState({}, '', path);
@@ -118,13 +124,27 @@ export default function App() {
 
   useEffect(() => {
     if (route.view === 'admin') return;
-    trackVisit({ path: window.location.pathname, referrer: document.referrer, article_slug: route.slug });
+    const trackedPath = window.location.pathname;
+    const trackedSearch = window.location.search;
+    const trackedSlug = route.slug;
+    trackVisit({ path: trackedPath, search: trackedSearch, referrer: document.referrer, article_slug: trackedSlug });
+    const sendHeartbeat = () => {
+      trackVisit({ path: trackedPath, article_slug: trackedSlug, is_heartbeat: true });
+    };
     const hb = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        trackVisit({ path: window.location.pathname, article_slug: route.slug, is_heartbeat: true });
-      }
-    }, 30000);
-    return () => clearInterval(hb);
+      if (document.visibilityState === 'visible') sendHeartbeat();
+    }, 15000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') sendHeartbeat();
+    };
+    window.addEventListener('pagehide', sendHeartbeat);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(hb);
+      window.removeEventListener('pagehide', sendHeartbeat);
+      document.removeEventListener('visibilitychange', onVisibility);
+      sendHeartbeat();
+    };
   }, [route.view, route.slug, route.categorySlug]);
 
   useEffect(() => {
@@ -200,15 +220,6 @@ export default function App() {
   const openArticle = (art) => {
     setActiveArticle(art);
     navigate(`/news/${art.slug}`);
-  };
-
-  const toggleBookmark = (art) => {
-    setBookmarks((prev) => {
-      const exists = prev.some((b) => b.slug === art.slug);
-      const next = exists ? prev.filter((b) => b.slug !== art.slug) : [art, ...prev];
-      try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
   };
 
   const handleToggleLike = async (art) => {
@@ -292,8 +303,6 @@ export default function App() {
           setAppliedSearch('');
           navigate('/');
         }}
-        bookmarkCount={bookmarks.length}
-        onOpenBookmarks={() => setBookmarksOpen(true)}
         reader={reader}
         onOpenLogin={() => setLoginOpen(true)}
         onLogoutReader={() => { logoutReader(); setReader(null); }}
@@ -308,8 +317,6 @@ export default function App() {
               slug={route.slug}
               initialArticle={activeArticle}
               onBack={() => navigate('/')}
-              isBookmarked={bookmarks.some((b) => b.slug === route.slug)}
-              onToggleBookmark={toggleBookmark}
               isLiked={Boolean(activeArticle && likedMap[activeArticle.id])}
               onToggleLike={handleToggleLike}
               onOpenShare={setShareTarget}
@@ -440,30 +447,6 @@ export default function App() {
 
       <ShareModal article={shareTarget} onClose={() => setShareTarget(null)} onShared={handleShared} />
       <ReaderLoginModal open={loginOpen} onClose={() => setLoginOpen(false)} onSuccess={setReader} />
-
-      {bookmarksOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={() => setBookmarksOpen(false)}>
-          <div className="w-full max-w-md bg-[var(--kn-bg)] h-full p-5 flex flex-col shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--kn-divider)]">
-              <h2 className="kn-headline text-lg inline-flex items-center gap-2"><Bookmark className="w-4 h-4 text-[#0C399C]" /> Saved ({bookmarks.length})</h2>
-              <button type="button" onClick={() => setBookmarksOpen(false)} className="p-1 cursor-pointer"><X className="w-4 h-4" /></button>
-            </div>
-            <div className="flex-1 overflow-y-auto divide-y divide-[var(--kn-divider)] mt-3">
-              {bookmarks.map((b) => (
-                <button
-                  key={b.slug}
-                  type="button"
-                  onClick={() => { setBookmarksOpen(false); openArticle(b); }}
-                  className="w-full py-3 text-left hover:bg-[var(--kn-surface)] px-2 rounded cursor-pointer"
-                >
-                  <p className="text-xs font-bold">{b.title}</p>
-                  <p className="text-[11px] text-[var(--kn-muted)]">{b.category}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -7,6 +7,61 @@ import {
 
 import { sendFooterContactMail, submitArticleSourceRequest } from '../services/api';
 
+const SOCIAL_ITEMS = [
+  {
+    key: 'facebook',
+    label: 'Facebook',
+    fallbackUrl: 'https://www.facebook.com/',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4" aria-hidden="true">
+        <path d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1v2.1H7.7v3h2.5V21h3.3z" />
+      </svg>
+    ),
+  },
+  {
+    key: 'instagram',
+    label: 'Instagram',
+    fallbackUrl: 'https://www.instagram.com/',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+      </svg>
+    ),
+  },
+  {
+    key: 'x',
+    label: 'X',
+    fallbackUrl: 'https://x.com/',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4" aria-hidden="true">
+        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+      </svg>
+    ),
+  },
+  {
+    key: 'linkedin',
+    label: 'LinkedIn',
+    fallbackUrl: 'https://www.linkedin.com/',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4" aria-hidden="true">
+        <path d="M6.94 8.5H3.56V19.5H6.94V8.5ZM5.25 3.5C4.14 3.5 3.25 4.39 3.25 5.5C3.25 6.6 4.14 7.5 5.25 7.5C6.35 7.5 7.25 6.6 7.25 5.5C7.25 4.39 6.35 3.5 5.25 3.5ZM20.44 13.02C20.44 9.88 18.76 8.22 16.16 8.22C14.37 8.22 13.48 9.2 13.02 9.93V8.5H9.65C9.7 9.48 9.65 19.5 9.65 19.5H13.02V13.36C13.02 13.02 13.05 12.69 13.15 12.45C13.42 11.78 14.03 11.09 15.07 11.09C16.41 11.09 17.06 12.11 17.06 13.6V19.5H20.44V13.02Z" />
+      </svg>
+    ),
+  },
+  {
+    key: 'youtube',
+    label: 'YouTube',
+    fallbackUrl: 'https://www.youtube.com/',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4" aria-hidden="true">
+        <path d="M21.58 7.19a2.5 2.5 0 0 0-1.76-1.77C18.25 5 12 5 12 5s-6.25 0-7.82.42A2.5 2.5 0 0 0 2.42 7.19C2 8.77 2 12 2 12s0 3.23.42 4.81a2.5 2.5 0 0 0 1.76 1.77C5.75 19 12 19 12 19s6.25 0 7.82-.42a2.5 2.5 0 0 0 1.76-1.77C22 15.23 22 12 22 12s0-3.23-.42-4.81ZM10 15V9l5.2 3L10 15Z" />
+      </svg>
+    ),
+  },
+];
+
 const TOPICS = [
   'India',
   'Gujarat',
@@ -108,6 +163,30 @@ export default function Footer({
               compiled by Kalpit News Desk.
             </p>
 
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-1">
+              {SOCIAL_ITEMS.map(({ key, label, fallbackUrl, icon }) => {
+                const configuredUrl = branding?.social_links?.[key]?.trim();
+                const href = configuredUrl || fallbackUrl;
+                return (
+                  <a
+                    key={key}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={label}
+                    title={label}
+                    className={`w-9 h-9 rounded-full border transition-colors flex items-center justify-center ${
+                      configuredUrl
+                        ? 'bg-white/10 border-white/25 text-white hover:border-[#93C5FD] hover:bg-white/15'
+                        : 'bg-white/5 border-white/10 text-white/60 hover:text-white hover:border-[#93C5FD] hover:bg-white/10'
+                    }`}
+                  >
+                    {icon}
+                  </a>
+                );
+              })}
+            </div>
+
           </div>
 
           {/* 2. Explore Topics */}
@@ -117,20 +196,25 @@ export default function Footer({
               Explore Topics
             </h3>
 
-            <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2 max-w-xs mx-auto">
 
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => onSelectCategory?.(cat)}
-                  className="group cursor-pointer text-left text-sm font-medium text-white/75 hover:text-white hover:translate-x-1 transition-all inline-flex items-center justify-between py-1"
-                >
-                  <span>{cat}</span>
+              {categories.map((cat, idx) => {
+                const isOddLast = categories.length % 2 === 1 && idx === categories.length - 1;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => onSelectCategory?.(cat)}
+                    className={`group cursor-pointer text-center text-sm font-medium text-white/75 hover:text-white transition-all inline-flex items-center justify-center gap-1.5 py-1 ${
+                      isOddLast ? 'col-span-2' : ''
+                    }`}
+                  >
+                    <span>{cat}</span>
 
-                  <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#93C5FD]" />
-                </button>
-              ))}
+                    <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#93C5FD]" />
+                  </button>
+                );
+              })}
 
               <button
                 type="button"
@@ -189,9 +273,6 @@ export default function Footer({
               {branding?.grievance_email && <a href={`mailto:${branding.grievance_email}`} className="hover:text-white">
                 Grievance officer{branding.grievance_name ? ` · ${branding.grievance_name}` : ''}
               </a>}
-              {Object.entries(branding?.social_links || {}).map(([name, url]) => (
-                <a key={name} href={url} target="_blank" rel="noopener noreferrer" className="capitalize hover:text-white">{name}</a>
-              ))}
 
             </div>
           </div>

@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Sparkles } from 'lucide-react';
 import BrandLoader from '../../components/BrandLoader';
@@ -58,7 +58,7 @@ function GenerationResult({ article, publishing, onPublish }) {
         <h3 className="font-editorial text-lg font-bold">Preview</h3>
         {article.primary_image_url && (
           <figure>
-            <img src={article.primary_image_url} alt={article.image_alt_text ?? article.title} className="max-h-64 w-full rounded-lg object-cover" />
+            <img src={article.primary_image_url} alt={article.image_alt_text ?? article.title} className="max-h-64 w-full rounded-lg bg-slate-900/10 object-contain" />
             {article.image_attribution && <figcaption className="mt-1 text-xs text-[var(--text-muted)]">{article.image_attribution}</figcaption>}
           </figure>
         )}

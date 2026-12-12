@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { formatIstDate } from '../../utils/formatters';
 
 const sections = { general: 'General', publishing: 'Publishing', hero: 'Hero', languages: 'Languages', integrations: 'Integrations', notifications: 'Notifications', ads: 'Ads' };
@@ -40,6 +40,14 @@ function Providers({ providers }) {
   </div>;
 }
 
+function normalizeSocialUrl(value) {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return '';
+  if (/^http:\/\//i.test(trimmed)) return 'https://' + trimmed.slice(7);
+  if (!/^https?:\/\//i.test(trimmed)) return 'https://' + trimmed;
+  return trimmed;
+}
+
 function draftFor(section, settings) {
   const draft = { ...settings[section] };
   if (section === 'publishing') draft.shares = Object.fromEntries(settings.categories.map((row) => [row.id, row.daily_share]));
@@ -64,6 +72,11 @@ export default function SettingsPage({ settings, onSave, onTestSmtp }) {
     setMessage('');
     try {
       const value = { ...draft };
+      if (section === 'general') {
+        value.social_links = Object.fromEntries(
+          Object.entries(value.social_links || {}).map(([key, url]) => [key, normalizeSocialUrl(url)]),
+        );
+      }
       if (section === 'notifications') {
         value.recipients = Object.fromEntries(Object.entries(value.recipients).map(([event, emails]) => [
           event, emails.split(/[,;\n]/).map((email) => email.trim()).filter(Boolean),
@@ -94,8 +107,19 @@ export default function SettingsPage({ settings, onSave, onTestSmtp }) {
           </div>
           <fieldset className="grid gap-3 md:grid-cols-2">
             <legend className="mb-2 font-semibold">Social links</legend>
+            <p className="text-xs text-[var(--text-muted)] md:col-span-2">
+              Links saved here appear directly on the footer social media icons.
+            </p>
             {Object.entries(settings.social_options).map(([key, label]) => (
-              <Input key={key} label={label} type="url" value={draft.social_links[key]} set={(value) => nested('social_links', key, value)} />
+              <Input
+                key={key}
+                label={label}
+                type="text"
+                inputMode="url"
+                placeholder={`https://${key === 'x' ? 'x.com' : key + '.com'}/your-page`}
+                value={draft.social_links[key]}
+                set={(value) => nested('social_links', key, value)}
+              />
             ))}
           </fieldset>
           <fieldset className="grid gap-3 md:grid-cols-2">

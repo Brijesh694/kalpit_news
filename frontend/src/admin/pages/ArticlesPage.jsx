@@ -15,7 +15,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { formatIstDate } from '../../utils/formatters';
+import { formatDuration, formatIstDate } from '../../utils/formatters';
 import ArticleActionDialog from './ArticleActionDialog';
 
 const TABS = [
@@ -25,6 +25,7 @@ const TABS = [
   { id: 'IN_REVIEW', label: 'Held' },
   { id: 'REJECTED', label: 'Rejected' },
   { id: 'ARCHIVED', label: 'Archived' },
+  { id: 'ENGAGEMENT', label: 'Likes & Shares' },
   { id: 'COMMENTS', label: 'Comments' },
 ];
 
@@ -63,8 +64,21 @@ export default function ArticlesPage({
   const [selected, setSelected] = useState(new Set());
   const [notice, setNotice] = useState('');
 
+  const engagedArticles = useMemo(
+    () =>
+      articles
+        .filter((a) => Number(a.likes_count || 0) > 0 || Number(a.shares_count || 0) > 0)
+        .sort(
+          (a, b) =>
+            Number(b.status === 'PUBLISHED') - Number(a.status === 'PUBLISHED') ||
+            (Number(b.likes_count || 0) + Number(b.shares_count || 0)) -
+              (Number(a.likes_count || 0) + Number(a.shares_count || 0)),
+        ),
+    [articles],
+  );
+
   const filtered = useMemo(() => {
-    if (tab === 'COMMENTS') return [];
+    if (tab === 'COMMENTS' || tab === 'ENGAGEMENT') return [];
     const q = search.trim().toLowerCase();
     return articles.filter((a) => {
       if (a.status !== tab) return false;
@@ -139,7 +153,7 @@ export default function ArticlesPage({
           <h1 className="font-editorial text-2xl font-bold">Articles &amp; Moderation (100/page)</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="h-10 rounded-[8px] border border-[var(--divider)] bg-[var(--vd-surface)] px-3.5 flex items-center gap-3 text-xs font-semibold tabular-nums">
+          <div className="min-h-10 rounded-[8px] border border-[var(--divider)] bg-[var(--vd-surface)] px-3.5 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold tabular-nums">
             <span>Total Likes: <strong className="text-[#7A1F2B] admin-dark:text-rose-400">{totalLikes}</strong></span>
             <span className="opacity-40">|</span>
             <span>Total Shares: <strong className="text-[#C9A227]">{totalShares}</strong></span>
@@ -162,10 +176,14 @@ export default function ArticlesPage({
         </div>
       )}
 
-      {/* Status + Comments Tabs */}
+      {/* Status + Engagement + Comments Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-[var(--divider)] pb-3">
         {TABS.map((t) => {
-          const count = t.id === 'COMMENTS' ? comments.length : articles.filter((a) => a.status === t.id).length;
+          const count = t.id === 'COMMENTS'
+            ? comments.length
+            : t.id === 'ENGAGEMENT'
+              ? engagedArticles.length
+              : articles.filter((a) => a.status === t.id).length;
           const active = tab === t.id;
           return (
             <button
@@ -188,7 +206,62 @@ export default function ArticlesPage({
         })}
       </div>
 
-      {tab === 'COMMENTS' ? (
+      {tab === 'ENGAGEMENT' ? (
+        <div className="vd-card overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-[var(--divider)] text-left text-[var(--text-muted)]">
+                <th className="p-3">#</th>
+                <th className="p-3">Title</th>
+                <th className="p-3">Code</th>
+                <th className="p-3">Category</th>
+                <th className="p-3">Status</th>
+                <th className="p-3 text-right">Likes</th>
+                <th className="p-3 text-right">Shares</th>
+                <th className="p-3 text-right">Readers</th>
+                <th className="p-3 text-right">Views</th>
+                <th className="p-3">Published (IST)</th>
+                <th className="p-3 text-right">Preview</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--divider)]">
+              {engagedArticles.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="p-8 text-center text-[var(--text-muted)]">No articles have likes or shares yet.</td>
+                </tr>
+              ) : (
+                engagedArticles.map((a, idx) => (
+                  <tr key={a.id} className="hover:bg-[#C9A227]/5">
+                    <td className="p-3 font-bold tabular-nums text-[#C9A227]">#{idx + 1}</td>
+                    <td className="p-3 max-w-[320px] font-semibold truncate">{a.title}</td>
+                    <td className="p-3 font-mono text-[var(--text-muted)]">{a.article_code}</td>
+                    <td className="p-3">{a.category}</td>
+                    <td className="p-3">
+                      <span className="rounded-[4px] bg-[#14213D] text-[#C9A227] px-2 py-0.5 text-[11px] font-semibold">
+                        {a.status}
+                      </span>
+                    </td>
+                    <td className="p-3 text-right font-bold tabular-nums text-[#7A1F2B] admin-dark:text-rose-400">
+                      {(a.likes_count ?? 0).toLocaleString()}
+                    </td>
+                    <td className="p-3 text-right font-bold tabular-nums text-[#C9A227]">
+                      {(a.shares_count ?? 0).toLocaleString()}
+                    </td>
+                    <td className="p-3 text-right tabular-nums">{(a.readers_count ?? 0).toLocaleString()}</td>
+                    <td className="p-3 text-right tabular-nums">{(a.views_count ?? 0).toLocaleString()}</td>
+                    <td className="p-3 text-[var(--text-muted)]">{a.published_at ? formatIstDate(a.published_at) : '—'}</td>
+                    <td className="p-3 text-right">
+                      <button type="button" title="Preview" onClick={() => onPreviewArticle?.(a)} className="p-1.5 rounded-[8px] hover:bg-[#C9A227]/15 cursor-pointer">
+                        <Eye className="w-4 h-4 text-[#C9A227]" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : tab === 'COMMENTS' ? (
         <div className="vd-card divide-y divide-[var(--divider)]">
           {comments.length === 0 ? (
             <p className="p-8 text-center text-xs text-[var(--text-muted)]">No reader comments yet.</p>
@@ -355,8 +428,11 @@ export default function ArticlesPage({
                   <th className="p-3">Status</th>
                   <th className="p-3 text-right">Quality</th>
                   <th className="p-3 text-right">Words</th>
+                  <th className="p-3 text-right">Readers</th>
                   <th className="p-3 text-right">Views</th>
-                  <th className="p-3 text-right">Avg read time</th>
+                  <th className="p-3 text-right">Likes</th>
+                  <th className="p-3 text-right">Shares</th>
+                  <th className="p-3 text-right">Read time</th>
                   <th className="p-3">Published (IST)</th>
                   <th className="p-3 text-right">Actions</th>
                 </tr>
@@ -364,7 +440,7 @@ export default function ArticlesPage({
               <tbody className="divide-y divide-[var(--divider)]">
                 {visible.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="p-8 text-center text-[var(--text-muted)]">No articles match these filters.</td>
+                    <td colSpan={14} className="p-8 text-center text-[var(--text-muted)]">No articles match these filters.</td>
                   </tr>
                 ) : (
                   visible.map((a) => {
@@ -404,8 +480,11 @@ export default function ArticlesPage({
                         </td>
                         <td className="p-3 text-right font-semibold tabular-nums">{a.quality_score ?? '—'}</td>
                         <td className="p-3 text-right tabular-nums">{a.word_count?.toLocaleString() ?? '—'}</td>
+                        <td className="p-3 text-right font-semibold tabular-nums">{(a.readers_count ?? 0).toLocaleString()}</td>
                         <td className="p-3 text-right tabular-nums">{(a.views_count ?? 0).toLocaleString()}</td>
-                        <td className="p-3 text-right tabular-nums">{a.avg_read_seconds == null ? '—' : `${Math.floor(a.avg_read_seconds / 60)}m ${a.avg_read_seconds % 60}s`}</td>
+                        <td className="p-3 text-right font-semibold tabular-nums text-[#7A1F2B] admin-dark:text-rose-400">{(a.likes_count ?? 0).toLocaleString()}</td>
+                        <td className="p-3 text-right font-semibold tabular-nums text-[#C9A227]">{(a.shares_count ?? 0).toLocaleString()}</td>
+                        <td className="p-3 text-right tabular-nums" title={a.total_read_seconds ? `Total: ${formatDuration(a.total_read_seconds)}` : undefined}>{formatDuration(a.avg_read_seconds)}</td>
                         <td className="p-3 text-[var(--text-muted)]">{a.published_at && !['IN_REVIEW', 'READY', 'DRAFT', 'REJECTED'].includes(a.status) ? formatIstDate(a.published_at) : '—'}</td>
                         <td className="p-3">
                           <div className="flex min-w-44 flex-wrap items-center justify-end gap-1">

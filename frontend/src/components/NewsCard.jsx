@@ -1,6 +1,7 @@
 import React from 'react';
-import { Heart, MessageSquare, Share2 } from 'lucide-react';
+import { Heart, Share2 } from 'lucide-react';
 import { formatRelativeTime } from '../utils/formatters';
+import NewsPhoto from './NewsPhoto';
 
 export default function NewsCard({ article, onOpen, onToggleLike, onOpenShare, isLiked = false }) {
   const isBreaking = article.article_type === 'BREAKING';
@@ -8,15 +9,12 @@ export default function NewsCard({ article, onOpen, onToggleLike, onOpenShare, i
   return (
     <article className="kn-card overflow-hidden flex flex-col justify-between hover:border-[#0C399C]/50 transition-colors">
       <button type="button" onClick={() => onOpen?.(article)} className="text-left group cursor-pointer">
-        <div className="relative aspect-[16/9] bg-slate-100 overflow-hidden">
-          {article.primary_image_url && (
-            <img
-              src={article.primary_image_url}
-              alt={article.image_alt_text ?? article.title}
-              loading="lazy"
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-            />
-          )}
+        <NewsPhoto
+          src={article.primary_image_url}
+          alt={article.image_alt_text ?? article.title}
+          className="aspect-[16/9]"
+          imgClassName="h-full transition-transform duration-300 group-hover:scale-[1.03]"
+        >
           <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
             {isBreaking && (
               <span className="px-2 py-0.5 rounded-[4px] bg-[#E63946] text-white text-[10px] font-extrabold uppercase tracking-wider">
@@ -27,7 +25,7 @@ export default function NewsCard({ article, onOpen, onToggleLike, onOpenShare, i
               {article.category}
             </span>
           </div>
-        </div>
+        </NewsPhoto>
 
         <div className="p-4 space-y-2">
           <div className="text-[11px] font-semibold text-[var(--kn-muted)] tabular-nums">
@@ -63,15 +61,6 @@ export default function NewsCard({ article, onOpen, onToggleLike, onOpenShare, i
             <span className="tabular-nums">{article.shares_count || 0}</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => onOpen?.(article)}
-          className="inline-flex items-center gap-1 font-semibold text-[#0C399C] hover:underline cursor-pointer"
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          <span>Read</span>
-        </button>
       </div>
     </article>
   );

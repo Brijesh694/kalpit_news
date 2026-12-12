@@ -77,17 +77,33 @@ export default function AdminPortal({ adminSession, onLockAdmin, onAuthExpired, 
   const [tabData, setTabData] = useState(null);
   const [toggling, setToggling] = useState(false);
 
+  const isOwnerRole = ['OWNER', 'SUPER_ADMIN'].includes(String(adminSession?.role || '').toUpperCase());
+
+  const loadUsersBundle = useCallback(async () => {
+    const [users, history, invites] = await Promise.all([
+      adminFetch('/api/v1/admin/users', { token }),
+      adminFetch('/api/v1/admin/users/login-history', { token }),
+      isOwnerRole
+        ? adminFetch('/api/v1/admin/users/invites', { token }).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+    return { users, history, invites };
+  }, [token, isOwnerRole]);
+
   useEffect(() => {
     const endpoint = ADMIN_TAB_ENDPOINTS[activeTab];
     if (!endpoint) return;
     let cancelled = false;
     setTabData(null);
     setNotice('');
-    const request = adminFetch(`/api/v1/admin/${endpoint}`, { token });
-    const tabRequest = activeTab === 'source_requests'
-      ? Promise.all([request, adminFetch('/api/v1/admin/article-source-requests', { token })])
-          .then(([suggestions, inbox]) => ({ suggestions, inbox }))
-      : request;
+    const tabRequest = activeTab === 'users'
+      ? loadUsersBundle()
+      : activeTab === 'source_requests'
+        ? Promise.all([
+            adminFetch(`/api/v1/admin/${endpoint}`, { token }),
+            adminFetch('/api/v1/admin/article-source-requests', { token }),
+          ]).then(([suggestions, inbox]) => ({ suggestions, inbox }))
+        : adminFetch(`/api/v1/admin/${endpoint}`, { token });
     tabRequest
       .then((data) => { if (!cancelled) setTabData({ tab: activeTab, data }); })
       .catch((error) => {
@@ -99,7 +115,7 @@ export default function AdminPortal({ adminSession, onLockAdmin, onAuthExpired, 
         }
       });
     return () => { cancelled = true; };
-  }, [activeTab, token, onAuthExpired]);
+  }, [activeTab, token, onAuthExpired, loadUsersBundle]);
 
   const saveTabData = async (endpoint, method, body) => {
     setNotice('');
@@ -426,7 +442,68 @@ export default function AdminPortal({ adminSession, onLockAdmin, onAuthExpired, 
             return true;
           }} />
       ) : (
-        <UsersPage users={tabData.data} />
+        <UsersPage
+          data={tabData.data}
+          currentRole={adminSession?.role}
+          onRefresh={async () => {
+            try {
+              const data = await loadUsersBundle();
+              setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
+            } catch (error) {
+              if (error.status === 401) onAuthExpired?.();
+              else setNotice(error.message);
+            }
+          }}
+          onInvite={async (email, role) => {
+            const res = await saveTabData('users/invites', 'POST', { email, role });
+            if (res) {
+              const data = await loadUsersBundle();
+              setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
+            }
+            return res;
+          }}
+          onRevokeInvite={async (id) => {
+            const res = await saveTabData(`users/invites/${id}`, 'DELETE');
+            if (res) {
+              const data = await loadUsersBundle();
+              setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
+            }
+            return Boolean(res);
+          }}
+          onUpdateRole={async (id, role) => {
+            const res = await saveTabData(`users/${id}/role`, 'PATCH', { role });
+            if (res) {
+              const data = await loadUsersBundle();
+              setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
+            }
+            return Boolean(res);
+          }}
+          onToggleStatus={async (id, is_active) => {
+            const res = await saveTabData(`users/${id}/status`, 'PATCH', { is_active });
+            if (res) {
+              const data = await loadUsersBundle();
+              setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
+            }
+            return Boolean(res);
+          }}
+          onSetupTotp={() => saveTabData('users/totp/setup', 'POST')}
+          onEnableTotp={async (code) => {
+            const res = await saveTabData('users/totp/enable', 'POST', { code });
+            if (res) {
+              const data = await loadUsersBundle();
+              setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
+            }
+            return Boolean(res);
+          }}
+          onResetTotp={async (id) => {
+            const res = await saveTabData(`users/${id}/totp/reset`, 'POST');
+            if (res) {
+              const data = await loadUsersBundle();
+              setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
+            }
+            return Boolean(res);
+          }}
+        />
       )}
     </AdminShell>
   );

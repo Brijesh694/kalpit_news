@@ -6,7 +6,9 @@ export default function ShareModal({ article, onClose, onShared }) {
   const [copied, setCopied] = useState(false);
   if (!article) return null;
 
-  const url = `${window.location.origin}/news/${article.slug}`;
+  const baseUrl = `${window.location.origin}/news/${article.slug}`;
+  const shareUrl = (source) => `${baseUrl}?utm_source=${encodeURIComponent(source)}&utm_medium=social`;
+  const url = baseUrl;
   const text = `${article.title} — Kalpit News`;
 
   const triggerShare = async (href) => {
@@ -27,9 +29,9 @@ export default function ShareModal({ article, onClose, onShared }) {
   };
 
   const platforms = [
-    { name: 'WhatsApp', bg: '#25D366', href: `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}` },
-    { name: 'X (Twitter)', bg: '#111827', href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}` },
-    { name: 'Facebook', bg: '#1877F2', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}` },
+    { name: 'WhatsApp', bg: '#25D366', href: `https://wa.me/?text=${encodeURIComponent(`${text} ${shareUrl('whatsapp')}`)}` },
+    { name: 'X (Twitter)', bg: '#111827', href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl('x'))}` },
+    { name: 'Facebook', bg: '#1877F2', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl('facebook'))}` },
     { name: 'Instagram', bg: '#E4405F', href: 'https://www.instagram.com/' },
   ];
 

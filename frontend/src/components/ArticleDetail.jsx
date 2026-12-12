@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { ArrowLeft, Bookmark, ChevronDown, Heart, MessageSquare, Share2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Heart, MessageSquare, Share2 } from 'lucide-react';
 import BrandLoader from './BrandLoader';
 import AdSlot from './AdSlot';
+import NewsPhoto from './NewsPhoto';
 import { estimateReadMinutes, formatIstDate } from '../utils/formatters';
 import { fetchArticleBySlug, getArticleComments, postArticleComment } from '../services/api';
 
@@ -26,8 +27,6 @@ export default function ArticleDetail({
   adSlots = {},
   adminToken,
   onBack,
-  isBookmarked = false,
-  onToggleBookmark,
   isLiked = false,
   onToggleLike,
   onOpenShare,
@@ -155,26 +154,18 @@ export default function ArticleDetail({
               <Share2 className="w-3.5 h-3.5" />
               <span className="tabular-nums">{article.shares_count || 0}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => onToggleBookmark?.(article)}
-              className={`px-3 py-1.5 rounded-[6px] border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                isBookmarked ? 'bg-[#0C399C] text-white border-[#0C399C]' : 'border-[var(--kn-divider)] hover:border-[#0C399C]'
-              }`}
-            >
-              <Bookmark className="w-3.5 h-3.5" />
-              <span>{isBookmarked ? 'Saved' : 'Save'}</span>
-            </button>
           </div>
         </div>
       </header>
 
       {article.primary_image_url && (
         <figure className="space-y-1.5">
-          <img
+          <NewsPhoto
             src={article.primary_image_url}
             alt={article.image_alt_text ?? article.title}
-            className="w-full aspect-[16/9] object-cover rounded-[6px] border border-[var(--kn-divider)]"
+            loading="eager"
+            className="w-full max-h-[540px] rounded-[6px] border border-[var(--kn-divider)]"
+            imgClassName="max-h-[540px] h-auto"
           />
           {article.is_ai_image && (
             <figcaption className="text-[11px] text-[var(--kn-muted)]">AI-generated illustration</figcaption>

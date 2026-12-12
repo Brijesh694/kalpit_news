@@ -2,6 +2,7 @@
 import React from 'react';
 import { ArrowRight, Clock, Newspaper } from 'lucide-react';
 import { formatRelativeTime } from '../utils/formatters';
+import NewsPhoto from './NewsPhoto';
 
 const CATEGORIES = [
   {
@@ -47,28 +48,23 @@ const normalizeCategory = (category) =>
 
 export const NEWS_CATEGORY_NAMES = CATEGORIES.map(({ name }) => name);
 
-function NewsImage({ article, fallback }) {
+function NewsImage({ article }) {
   return (
-    <div className="relative aspect-[16/9] overflow-hidden bg-slate-100">
-      <img
-        src={article.primary_image_url || fallback}
-        alt={article.image_alt_text ?? (article.title || 'Kalpit News')}
-        loading="lazy"
-        onError={(event) => {
-          event.currentTarget.onerror = null;
-          event.currentTarget.src = fallback;
-        }}
-        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-      />
-
+    <NewsPhoto
+      src={article.primary_image_url}
+      alt={article.image_alt_text ?? (article.title || 'Kalpit News')}
+      className="aspect-[16/9]"
+      imgClassName="h-full transition-transform duration-300 group-hover:scale-105"
+      iconSize={32}
+    >
       <span className="absolute top-3 left-3 bg-[#0C399C] text-white px-3 py-1 rounded text-[10px] font-extrabold uppercase">
         {article.category}
       </span>
-    </div>
+    </NewsPhoto>
   );
 }
 
-function NewsStory({ article, onOpenArticle, fallback }) {
+function NewsStory({ article, onOpenArticle }) {
   return (
     <article className="group kn-card overflow-hidden hover:border-[#0C399C] transition-all">
       <button
@@ -76,7 +72,7 @@ function NewsStory({ article, onOpenArticle, fallback }) {
         onClick={() => onOpenArticle?.(article)}
         className="w-full text-left"
       >
-        <NewsImage article={article} fallback={fallback} />
+        <NewsImage article={article} />
 
         <div className="p-4 space-y-2">
           <div className="flex items-center gap-2 text-[10px] text-[var(--kn-muted)]">
@@ -97,10 +93,6 @@ function NewsStory({ article, onOpenArticle, fallback }) {
               {article.summary}
             </p>
           )}
-
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0C399C] pt-1">
-            Read Full Story <ArrowRight size={13} />
-          </span>
         </div>
       </button>
     </article>
@@ -140,7 +132,6 @@ function CategorySection({
             <NewsStory
               key={article.id || article.slug}
               article={article}
-              fallback={category.image}
               onOpenArticle={onOpenArticle}
             />
           ))}
@@ -232,22 +223,13 @@ export default function NewsSections({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {explainers.map((article) => {
-              const category = CATEGORIES.find(
-                (item) =>
-                  normalizeCategory(item.name) ===
-                  normalizeCategory(article.category)
-              );
-
-              return (
-                <NewsStory
-                  key={article.id || article.slug}
-                  article={article}
-                  fallback={category?.image || CATEGORIES[0].image}
-                  onOpenArticle={onOpenArticle}
-                />
-              );
-            })}
+            {explainers.map((article) => (
+              <NewsStory
+                key={article.id || article.slug}
+                article={article}
+                onOpenArticle={onOpenArticle}
+              />
+            ))}
           </div>
         </section>
       )}

@@ -34,3 +34,14 @@ export function estimateReadMinutes(article) {
   const words = Number(article?.word_count || 0) || String(article?.content || article?.summary || '').split(/\s+/).filter(Boolean).length;
   return Math.max(2, Math.round(words / 220));
 }
+
+export function formatDuration(seconds) {
+  if (seconds == null || Number.isNaN(Number(seconds))) return '—';
+  const total = Math.max(0, Math.round(Number(seconds)));
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}

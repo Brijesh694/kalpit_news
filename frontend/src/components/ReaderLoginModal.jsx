@@ -250,7 +250,7 @@ export default function ReaderLoginModal({
           </h2>
 
           <p className="text-sm text-[var(--kn-muted)] mt-2">
-            Sign in to save your favourite articles.
+            Sign in to like and comment on articles.
           </p>
         </div>
 

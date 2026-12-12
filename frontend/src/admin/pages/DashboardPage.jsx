@@ -15,10 +15,20 @@ import {
   YAxis,
 } from 'recharts';
 import { Activity, CheckCircle2, Clock, Eye, FileText, Key, Layers } from 'lucide-react';
-import { formatIstDate } from '../../utils/formatters';
+import { formatDuration, formatIstDate } from '../../utils/formatters';
 
 
-const DONUT_COLORS = ['#C9A227', '#5C9FE6', '#D66C91', '#3AB8A2', '#9D82D9'];
+const CHANNEL_META = {
+  direct: { label: 'Direct', color: '#2563EB' },
+  search_engine: { label: 'Organic Search', color: '#16A34A' },
+  search_crawler: { label: 'Organic Search', color: '#16A34A' },
+  social: { label: 'Social Media', color: '#EA580C' },
+  referral: { label: 'Referral', color: '#C9A227' },
+  email: { label: 'Email', color: '#7C3AED' },
+  ai_search: { label: 'AI Search', color: '#0EA5E9' },
+  ai_crawler: { label: 'AI Search', color: '#0EA5E9' },
+};
+const DONUT_COLORS = ['#2563EB', '#16A34A', '#EA580C', '#C9A227', '#7C3AED', '#0EA5E9'];
 const AXIS_STYLE = { fontSize: 11, fill: 'var(--text-muted)' };
 const TOOLTIP_STYLE = { backgroundColor: 'var(--vd-surface)', borderColor: 'var(--divider)', color: 'var(--text-primary)' };
 const formatNumber = (value) => value?.toLocaleString('en-IN') ?? 'Unavailable';
@@ -112,26 +122,38 @@ export default React.memo(function DashboardPage({
     { label: 'Ready buffer', value: readyBuffer, icon: Layers, tone: 'text-[var(--text-primary)]' },
     { label: 'Pass rate (24h)', value: outcomes ? passRate : 'Unavailable', icon: Activity, tone: 'text-emerald-600' },
     { label: 'Next publish', value: <NextPublishCountdown automationStatus={automationStatus} />, icon: Clock, tone: 'text-[#C9A227]' },
-    { label: 'Visits today (IST)', value: formatNumber(dashboardData?.visits_today), icon: Eye, tone: 'text-[var(--text-primary)]' },
+    { label: 'Visits today (IST)', value: formatNumber(dashboardData?.visits_today), icon: Eye, tone: 'text-[var(--text-primary)]', href: '#visits-today-ist' },
     { label: 'In review', value: articles.filter((article) => article.status === 'IN_REVIEW').length, icon: Eye, tone: 'text-[#C9A227]' },
     { label: 'Live now', value: trafficData?.active_sessions ?? 'Unavailable', icon: Activity, tone: 'text-emerald-600' },
     { label: 'Avg read time', value: avgReadSec == null ? 'No data' : `${Math.floor(avgReadSec / 60)}m ${avgReadSec % 60}s`, icon: Clock, tone: 'text-[var(--text-primary)]' },
     { label: 'API keys healthy', value: providers ? `${healthyProviders} / ${providers.length}` : 'Unavailable', icon: Key, tone: 'text-[#C9A227]' },
   ];
 
-  const sourcesDonut = useMemo(() => {
+  const { sourcesDonut, totalSourceVisits } = useMemo(() => {
     const src = Array.isArray(trafficData?.by_source)
       ? trafficData.by_source
       : Array.isArray(trafficData?.sources)
         ? trafficData.sources
         : [];
-    const sourceCounts = new Map();
+    const channelCounts = new Map();
     for (const source of src) {
       if (source.count <= 0) continue;
-      const name = source.source_name || 'Direct';
-      sourceCounts.set(name, (sourceCounts.get(name) ?? 0) + source.count);
+      const meta = CHANNEL_META[source.source_type];
+      const name = meta?.label || source.source_name || 'Direct';
+      const existing = channelCounts.get(name) || { name, value: 0, color: meta?.color };
+      existing.value += source.count;
+      channelCounts.set(name, existing);
     }
-    return [...sourceCounts].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+    const items = [...channelCounts.values()].sort((a, b) => b.value - a.value);
+    const total = items.reduce((sum, item) => sum + item.value, 0);
+    return {
+      totalSourceVisits: total,
+      sourcesDonut: items.map((item, idx) => ({
+        ...item,
+        color: item.color || DONUT_COLORS[idx % DONUT_COLORS.length],
+        pct: total > 0 ? Math.round((item.value * 100) / total) : 0,
+      })),
+    };
   }, [trafficData]);
 
   return (
@@ -146,8 +168,8 @@ export default React.memo(function DashboardPage({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {kpis.map((k) => {
           const Icon = k.icon;
-          return (
-            <div key={k.label} className="vd-card p-4 space-y-2">
+          const card = (
+            <div className={`vd-card p-4 space-y-2 ${k.href ? 'hover:border-[#C9A227] transition-colors' : ''}`}>
               <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                 <span>{k.label}</span>
                 <Icon className={`w-4 h-4 ${k.tone}`} />
@@ -155,6 +177,7 @@ export default React.memo(function DashboardPage({
               <p className="text-2xl font-bold tabular-nums">{k.value}</p>
             </div>
           );
+          return k.href ? <a key={k.label} href={k.href} className="block">{card}</a> : <div key={k.label}>{card}</div>;
         })}
       </div>
 
@@ -177,28 +200,40 @@ export default React.memo(function DashboardPage({
         </div>
 
         <div className="vd-card p-5">
-          <h2 className="font-editorial text-base font-bold mb-3">Traffic Sources</h2>
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h2 className="font-editorial text-base font-bold">Traffic Sources</h2>
+            <span className="text-xs text-[var(--text-muted)] tabular-nums">{formatNumber(totalSourceVisits)} visits (30d)</span>
+          </div>
           <div className="h-52">
             <ResponsiveContainer width="100%" height="100%" debounce={150}>
               <PieChart>
-                <Pie isAnimationActive={false} data={sourcesDonut} dataKey="value" nameKey="name" innerRadius={45} outerRadius={78} paddingAngle={2} stroke="var(--vd-surface)">
-                  {sourcesDonut.map((_, i) => (
-                    <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
+                <Pie isAnimationActive={false} data={sourcesDonut} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} paddingAngle={2} stroke="var(--vd-surface)">
+                  {sourcesDonut.map((entry, i) => (
+                    <Cell key={entry.name || i} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={{ color: 'var(--text-primary)' }} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={{ color: 'var(--text-primary)' }}
+                  formatter={(value, name) => {
+                    const pct = totalSourceVisits > 0 ? Math.round((Number(value) * 100) / totalSourceVisits) : 0;
+                    return [`${formatNumber(value)} (${pct}%)`, name];
+                  }}
+                />
               </PieChart>
             </ResponsiveContainer>
           </div>
-          <div className="space-y-1 text-xs">
-            {sourcesDonut.length === 0 && <p>No recorded traffic sources.</p>}
-            {sourcesDonut.map((s, i) => (
-              <div key={s.name} className="flex items-center justify-between">
+          <div className="space-y-1.5 text-xs">
+            {sourcesDonut.length === 0 && <p className="text-[var(--text-muted)]">No recorded traffic sources.</p>}
+            {sourcesDonut.map((s) => (
+              <div key={s.name} className="flex items-center justify-between gap-3">
                 <span className="inline-flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: DONUT_COLORS[i % DONUT_COLORS.length] }} />
-                  {s.name}
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
+                  <span>{s.name}</span>
                 </span>
-                <span className="font-semibold tabular-nums">{s.value}</span>
+                <span className="font-semibold tabular-nums">
+                  {s.pct}% <span className="text-[var(--text-muted)] font-normal">({formatNumber(s.value)})</span>
+                </span>
               </div>
             ))}
           </div>
@@ -233,21 +268,87 @@ export default React.memo(function DashboardPage({
         ) : <p className="text-sm text-[var(--text-muted)]">Traffic history unavailable.</p>}
       </section>
 
+      <section id="visits-today-ist" className="vd-card min-w-0 p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-editorial text-base font-bold">Visits Today (IST) — Name &amp; Reading Time</h2>
+          <span className="text-xs text-[var(--text-muted)] tabular-nums">{formatNumber(dashboardData?.visits_today)} total today</span>
+        </div>
+        {dashboardData?.today_visits?.length ? (
+          <div className="max-h-96 overflow-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="border-b border-[var(--divider)] text-xs text-[var(--text-muted)]">
+                <tr>
+                  <th className="py-2 pr-3">#</th>
+                  <th className="py-2 pr-3">Page / Article Name</th>
+                  <th className="py-2 pr-3">Visitor</th>
+                  <th className="py-2 pr-3">Visited (IST)</th>
+                  <th className="py-2 text-right">Reading time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--divider)]">
+                {dashboardData.today_visits.map((v, idx) => (
+                  <tr key={v.id}>
+                    <td className="py-2.5 pr-3 font-bold tabular-nums text-[#C9A227]">#{idx + 1}</td>
+                    <td className="py-2.5 pr-3 min-w-[200px]">
+                      {v.article_slug ? (
+                        <a href={`/news/${encodeURIComponent(v.article_slug)}`} target="_blank" rel="noopener noreferrer" className="font-semibold hover:underline line-clamp-2">{v.name}</a>
+                      ) : (
+                        <span className="font-semibold">{v.name}</span>
+                      )}
+                      <p className="text-[11px] text-[var(--text-muted)]">{v.category || v.path}</p>
+                    </td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
+                      <span className="font-medium">{v.reader_name || 'Guest'}</span>
+                      <span className="block text-[11px] text-[var(--text-muted)]">{v.device} · {v.source}</span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-xs text-[var(--text-muted)] whitespace-nowrap tabular-nums">{formatIstDate(v.visited_at)}</td>
+                    <td className="py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">{formatDuration(v.duration_seconds)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="text-sm text-[var(--text-muted)]">{dashboardData ? 'No visits recorded today (IST).' : 'Today visits unavailable.'}</p>}
+      </section>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="vd-card min-w-0 p-5">
-          <h2 className="mb-3 font-editorial text-base font-bold">Top 10 Articles (24h)</h2>
+          <h2 className="mb-3 font-editorial text-base font-bold">Top 10 Articles — Readers &amp; Time (24h)</h2>
           {dashboardData?.top_articles.length ? (
-            <ol className="divide-y divide-[var(--divider)] text-sm">
-              {dashboardData.top_articles.map(({ slug, title, category, visits }) => (
-                <li key={slug} className="flex items-start justify-between gap-4 py-2">
-                  <div className="min-w-0">
-                    <a href={`/news/${encodeURIComponent(slug)}`} target="_blank" rel="noopener noreferrer" className="font-semibold hover:underline">{title}</a>
-                    <p className="text-xs text-[var(--text-muted)]">{category}</p>
-                  </div>
-                  <span className="shrink-0 tabular-nums">{formatNumber(visits)} visits</span>
-                </li>
-              ))}
-            </ol>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead className="border-b border-[var(--divider)] text-xs text-[var(--text-muted)]">
+                  <tr>
+                    <th className="py-2 pr-3">#</th>
+                    <th className="py-2 pr-3">Article</th>
+                    <th className="py-2 pr-3 text-right">Persons</th>
+                    <th className="py-2 pr-3 text-right">Views</th>
+                    <th className="py-2 text-right">Read time</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--divider)]">
+                  {dashboardData.top_articles.map((item, idx) => {
+                    const rank = item.rank ?? idx + 1;
+                    const readerCount = item.readers ?? item.visits ?? 0;
+                    return (
+                      <tr key={item.slug}>
+                        <td className="py-2.5 pr-3 font-bold tabular-nums text-[#C9A227]">#{rank}</td>
+                        <td className="py-2.5 pr-3 min-w-[180px]">
+                          <a href={`/news/${encodeURIComponent(item.slug)}`} target="_blank" rel="noopener noreferrer" className="font-semibold hover:underline line-clamp-2">{item.title}</a>
+                          <p className="text-[11px] text-[var(--text-muted)]">{item.category}</p>
+                        </td>
+                        <td className="py-2.5 pr-3 text-right font-bold tabular-nums whitespace-nowrap">{formatNumber(readerCount)}</td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-[var(--text-muted)] whitespace-nowrap">{formatNumber(item.visits)}</td>
+                        <td className="py-2.5 text-right tabular-nums whitespace-nowrap" title={`Total: ${formatDuration(item.total_read_seconds ?? 0)}`}>
+                          <span>{formatDuration(item.avg_read_seconds ?? 0)}</span>
+                          <span className="block text-[10px] text-[var(--text-muted)]">Total {formatDuration(item.total_read_seconds ?? 0)}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           ) : <p className="text-sm text-[var(--text-muted)]">{dashboardData ? 'No article visits recorded in the last 24 hours.' : 'Article rankings unavailable.'}</p>}
         </section>
 
@@ -309,6 +410,49 @@ export default React.memo(function DashboardPage({
         </div>
 
       </div>
+      <section id="visits-today-ist" className="vd-card min-w-0 p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-editorial text-base font-bold">Visits Today (IST) — Name &amp; Reading Time</h2>
+          <span className="text-xs text-[var(--text-muted)] tabular-nums">{formatNumber(dashboardData?.visits_today)} total today</span>
+        </div>
+        {dashboardData?.today_visits?.length ? (
+          <div className="max-h-96 overflow-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="border-b border-[var(--divider)] text-xs text-[var(--text-muted)]">
+                <tr>
+                  <th className="py-2 pr-3">#</th>
+                  <th className="py-2 pr-3">Page / Article Name</th>
+                  <th className="py-2 pr-3">Visitor</th>
+                  <th className="py-2 pr-3">Visited (IST)</th>
+                  <th className="py-2 text-right">Reading time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--divider)]">
+                {dashboardData.today_visits.map((v, idx) => (
+                  <tr key={v.id}>
+                    <td className="py-2.5 pr-3 font-bold tabular-nums text-[#C9A227]">#{idx + 1}</td>
+                    <td className="py-2.5 pr-3 min-w-[200px]">
+                      {v.article_slug ? (
+                        <a href={`/news/${encodeURIComponent(v.article_slug)}`} target="_blank" rel="noopener noreferrer" className="font-semibold hover:underline line-clamp-2">{v.name}</a>
+                      ) : (
+                        <span className="font-semibold">{v.name}</span>
+                      )}
+                      <p className="text-[11px] text-[var(--text-muted)]">{v.category || v.path}</p>
+                    </td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
+                      <span className="font-medium">{v.reader_name || 'Guest'}</span>
+                      <span className="block text-[11px] text-[var(--text-muted)]">{v.device} · {v.source}</span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-xs text-[var(--text-muted)] whitespace-nowrap tabular-nums">{formatIstDate(v.visited_at)}</td>
+                    <td className="py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">{formatDuration(v.duration_seconds)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="text-sm text-[var(--text-muted)]">{dashboardData ? 'No visits recorded today (IST).' : 'Today visits unavailable.'}</p>}
+      </section>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="vd-card p-5">
           <h2 className="mb-3 font-editorial text-base font-bold">Server Health</h2>

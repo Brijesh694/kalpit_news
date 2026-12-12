@@ -1,8 +1,8 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Download, RefreshCw } from 'lucide-react';
 import BrandLoader from '../../components/BrandLoader';
-import { formatIstDate } from '../../utils/formatters';
+import { formatDuration, formatIstDate } from '../../utils/formatters';
 
 const geography = new Intl.DisplayNames(['en'], { type: 'region' });
 const languages = new Intl.DisplayNames(['en'], { type: 'language' });
@@ -12,7 +12,20 @@ const visits = column('visits', 'Visits', 'number');
 const referrers = [column('source', 'Source'), column('type', 'Type', 'label'), column('referrer', 'Referrer domain'), visits];
 const views = {
   overview: { title: 'Overview', columns: [column('date', 'Date'), visits, column('sessions', 'Sessions', 'number')], chart: 'date' },
-  articles: { title: 'Per article', columns: [column('article', 'Article', 'article'), visits, column('avg_read_seconds', 'Avg read time (seconds)', 'number')], chart: 'article' },
+  articles: {
+    title: 'Per article',
+    columns: [
+      column('rank', '#', 'rank'),
+      column('article', 'Article', 'article'),
+      column('category', 'Category'),
+      column('readers', 'Persons read', 'number'),
+      visits,
+      column('avg_read_seconds', 'Avg read time', 'duration'),
+      column('total_read_seconds', 'Total read time', 'duration'),
+    ],
+    chart: 'article',
+    metric: 'readers',
+  },
   pages: { title: 'Per page type', columns: [column('name', 'Page type'), visits], chart: 'name' },
   categories: { title: 'Per category', columns: [column('name', 'Category'), visits], chart: 'name' },
   languages: { title: 'Per language', columns: [column('name', 'Language', 'language'), visits], chart: 'name' },
@@ -31,6 +44,8 @@ const button = 'inline-flex items-center gap-2 rounded-lg border border-[var(--d
 
 function readable(value, kind) {
   if (value == null) return '—';
+  if (kind === 'rank') return '#' + value;
+  if (kind === 'duration') return formatDuration(value);
   if (kind === 'number') return number.format(value);
   if (kind === 'timestamp') return formatIstDate(value);
   if (kind === 'label') return value.replaceAll('_', ' ');
@@ -78,7 +93,7 @@ function ReportChart({ spec, rows, daily }) {
               tickFormatter={(label) => daily ? label.slice(5) : label.length > 16 ? label.slice(0, 15) + '…' : label} />
             <YAxis allowDecimals={false} tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
             <Tooltip contentStyle={styles} />
-            <Bar isAnimationActive={false} dataKey="value" name={metric === 'clicks' ? 'Clicks' : 'Visits'} fill="#C9A227" radius={[3, 3, 0, 0]} />
+            <Bar isAnimationActive={false} dataKey="value" name={metric === 'clicks' ? 'Clicks' : metric === 'readers' ? 'Persons read' : 'Visits'} fill="#C9A227" radius={[3, 3, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -205,12 +220,17 @@ export default function AnalyticsPage({ onRequest }) {
       {loading && <BrandLoader label="Loading analytics…" className="py-8" />}
       {error && <p role="alert" className="vd-card p-4 text-sm">{error}</p>}
       {summary && (
-        <dl className="grid gap-3 sm:grid-cols-3">
-          {(realtime ? [['Active sessions', summary.active_sessions]] : [
-            ['Total visits', summary.visits], ['Sessions in range', summary.sessions], ['Avg article read time (seconds)', summary.avg_read_seconds],
-          ]).map(([label, value]) => (
+        <dl className={`grid gap-3 ${view === 'articles' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+          {(realtime ? [['Active sessions', summary.active_sessions]] : view === 'articles' ? [
+            ['Articles read', summary.articles, 'number'],
+            ['Persons read', summary.readers, 'number'],
+            ['Total visits', summary.visits, 'number'],
+            ['Avg read time', summary.avg_read_seconds, 'duration'],
+          ] : [
+            ['Total visits', summary.visits, 'number'], ['Sessions in range', summary.sessions, 'number'], ['Avg article read time (seconds)', summary.avg_read_seconds, 'number'],
+          ]).map(([label, value, kind = 'number']) => (
             <div key={label} className="vd-card p-4">
-              <dt className="text-xs text-[var(--text-muted)]">{label}</dt><dd className="text-xl font-bold">{readable(value, 'number')}</dd>
+              <dt className="text-xs text-[var(--text-muted)]">{label}</dt><dd className="text-xl font-bold">{readable(value, kind)}</dd>
             </div>
           ))}
         </dl>
