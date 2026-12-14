@@ -126,4 +126,4 @@ jobs:
             --exclude='frontend/node_modules/' \
             ./ "$VPS_USER@$VPS_HOST:$APP_DIR/"
 
-          ssh -i ~/.ssh/vps_key -p "$PORT" "$VPS_USER@$VPS_HOST" "APP_DIR='$APP_DIR' bash '$APP_DIR/deploy/deploy.sh'"
+          ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/vps_key -p "$PORT" "$VPS_USER@$VPS_HOST" "APP_DIR='$APP_DIR' bash '$APP_DIR/deploy.sh'"
