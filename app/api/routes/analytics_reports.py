@@ -7,7 +7,7 @@ from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2.service_account import Credentials
 from requests import RequestException
-from sqlalchemy import case, func, or_, text
+from sqlalchemy import String, case, func, or_, text
 from sqlalchemy.orm import Session
 
 from app.api.routes.analytics import referrer_host
@@ -67,16 +67,51 @@ def overview(db, visits, start, end):
 
 
 def article_report(visits):
+    human_visits = visits.filter(TrafficEvent.article_slug.isnot(None), TrafficEvent.device_name != "Bot")
     count = func.count(TrafficEvent.id)
+    readers = func.count(func.distinct(func.coalesce(TrafficEvent.session_id, func.cast(TrafficEvent.id, String))))
+    total_read = func.coalesce(func.sum(TrafficEvent.duration_seconds), 0)
     rows = (
-        visits.filter(TrafficEvent.article_slug.isnot(None))
+        human_visits
         .outerjoin(NewsArticle, NewsArticle.slug == TrafficEvent.article_slug)
-        .with_entities(TrafficEvent.article_slug, NewsArticle.title, count, average_read())
-        .group_by(TrafficEvent.article_slug, NewsArticle.title)
-        .order_by(count.desc(), TrafficEvent.article_slug)
+        .with_entities(
+            TrafficEvent.article_slug,
+            NewsArticle.title,
+            NewsArticle.category,
+            readers,
+            count,
+            average_read(),
+            total_read,
+        )
+        .group_by(TrafficEvent.article_slug, NewsArticle.title, NewsArticle.category)
+        .order_by(readers.desc(), count.desc(), TrafficEvent.article_slug)
         .all()
     )
-    return [{"article": title or slug, "slug": slug, "visits": total, "avg_read_seconds": round(avg) if avg else None} for slug, title, total, avg in rows]
+    report_rows = [
+        {
+            "rank": idx,
+            "article": title or slug,
+            "category": category or "—",
+            "slug": slug,
+            "readers": reader_count,
+            "visits": total,
+            "avg_read_seconds": round(avg) if avg else 0,
+            "total_read_seconds": int(tot_sec or 0),
+        }
+        for idx, (slug, title, category, reader_count, total, avg, tot_sec) in enumerate(rows, start=1)
+    ]
+    unique_readers = human_visits.with_entities(readers).scalar() or 0
+    total_article_visits = human_visits.with_entities(count).scalar() or 0
+    avg_article_read = human_visits.with_entities(average_read()).scalar()
+    return {
+        "rows": report_rows,
+        "summary": {
+            "articles": len(report_rows),
+            "readers": unique_readers,
+            "visits": total_article_visits,
+            "avg_read_seconds": round(avg_article_read) if avg_article_read else 0,
+        },
+    }
 
 
 def referrer_report(visits, view):
@@ -161,7 +196,7 @@ def report(view: View, days: int = Query(30, ge=1, le=366), start_date: date | N
     if view == "overview":
         return {**period, **overview(db, visits, start, end)}
     if view == "articles":
-        rows = article_report(visits)
+        return {**period, **article_report(visits)}
     elif view in {"referrers", "search_engines", "ai_traffic"}:
         rows = referrer_report(visits, view)
     elif view == "locations":

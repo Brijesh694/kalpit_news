@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     NVIDIA_API_KEY: str = ""
     NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
-    NVIDIA_MODEL_NAME: str = "nvidia/nemotron-3.5-bolt-e4b"
+    NVIDIA_MODEL_NAME: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
     LLM_TEMPERATURE: float = 0.6
     LLM_MAX_TOKENS: int = 3500
     LLM_TIMEOUT: int = 60
@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     SMTP_PASS: str = ""
     SMTP_FROM: str = ""
     CONTACT_RECIPIENT_EMAIL: str = "desk@kalpitevolution.com"
+    NEWSLETTER_AUTO_SEND_ON_PUBLISH: bool = True
+    NEWSLETTER_COOLDOWN_MINUTES: int = 30
     COOKIE_DOMAIN: str = ""
     COOKIE_SAMESITE: str = "lax"
 

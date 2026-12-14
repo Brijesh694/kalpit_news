@@ -14,7 +14,7 @@ from app.services.pipeline_sources import seed_pipeline_sources
 from app.services.scheduler_service import SchedulerService
 from app.services import seo
 from app.database.models import NewsArticle, NewsCategory
-from app.api.routes import admin, admin_users, analytics, analytics_reports, article_editor, articles, auth, automation, engagement, health, media, pipeline_admin, platform_settings, source_requests, taxonomy, topics, workflow
+from app.api.routes import admin, admin_users, analytics, analytics_reports, article_editor, articles, auth, automation, engagement, health, media, newsletter, pipeline_admin, platform_settings, source_requests, taxonomy, topics, workflow
 from app.services.platform_settings import get_section
 
 settings = get_settings()
@@ -74,6 +74,7 @@ app.include_router(analytics_reports.router, prefix=API_PREFIX)
 app.include_router(automation.router, prefix=API_PREFIX)
 app.include_router(workflow.router, prefix=API_PREFIX)
 app.include_router(health.router, prefix=API_PREFIX)
+app.include_router(newsletter.router, prefix=API_PREFIX)
 
 
 @app.get("/robots.txt", include_in_schema=False)
@@ -147,6 +148,7 @@ if os.path.exists(dist_dir) and os.path.exists(assets_dir):
     @app.get("/", tags=["Frontend"])
     @app.get("/app", tags=["Frontend"])
     @app.get("/latest", tags=["Frontend"])
+    @app.get("/privacy-policy", tags=["Frontend"])
     @app.get("/admin", tags=["Frontend"])
     @app.get("/news/{slug}", tags=["Frontend"])
     @app.get("/category/{category_slug}", tags=["Frontend"])
@@ -162,6 +164,9 @@ if os.path.exists(dist_dir) and os.path.exists(assets_dir):
         path = request.url.path
         if path.startswith("/admin"):
             return HTMLResponse(seo.noindex_head(page, f"Admin | {settings.APP_NAME}"))
+        if path == "/privacy-policy":
+            with SessionLocal() as db:
+                return HTMLResponse(seo.privacy_head(page, get_section(db, "general")))
         if category_slug:
             with SessionLocal() as db:
                 category = db.query(NewsCategory).filter_by(slug=category_slug).first()

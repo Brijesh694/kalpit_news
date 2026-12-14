@@ -99,6 +99,7 @@ class TrafficEvent(Base):
     country_code = Column(String(2), nullable=True)
     city = Column(String(100), nullable=True)
     session_id = Column(String(120), nullable=True, index=True)
+    reader_name = Column(String(160), nullable=True)
     duration_seconds = Column(Integer, default=0)
     last_seen_at = Column(DateTime, default=utcnow)
     created_at = Column(DateTime, default=utcnow, index=True)
@@ -234,6 +235,15 @@ class AdminUser(Base):
     role = Column(String(40), default="SUPER_ADMIN")
     is_active = Column(Boolean, default=True)
     email = Column(String(320), nullable=True)
+    full_name = Column(String(100), nullable=True)
+    pending_approval = Column(Boolean, default=False)
+    gmail_login = Column(Boolean, default=False)
+    admin_challenge = Column(String(64), nullable=True)
+    admin_otp_digest = Column(String(64), nullable=True)
+    admin_otp_sent = Column(DateTime, nullable=True)
+    admin_otp_attempts = Column(Integer, default=0)
+    legacy_password_login = Column(Boolean, default=False, nullable=False)
+
     totp_secret = Column(Text, nullable=True)
     totp_pending_secret = Column(Text, nullable=True)
     totp_last_counter = Column(Integer, nullable=True)
@@ -249,6 +259,7 @@ class AdminInvitation(Base):
     token_hash = Column(String(64), nullable=False, unique=True)
     email = Column(String(320), nullable=False, index=True)
     role = Column(String(40), nullable=False)
+    full_name = Column(String(100), nullable=True)
     invited_by = Column(String(80), nullable=False)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     expires_at = Column(DateTime, nullable=False)
@@ -256,17 +267,8 @@ class AdminInvitation(Base):
     revoked_at = Column(DateTime, nullable=True)
 
 
-class AdminLoginChallenge(Base):
-    __tablename__ = "admin_login_challenges"
-
-    token_hash = Column(String(64), primary_key=True)
-    admin_id = Column(Integer, ForeignKey("admin_users.id", ondelete="CASCADE"), nullable=False, index=True)
-    role = Column(String(40), nullable=False)
-    session_version = Column(Integer, nullable=False)
-    expires_at = Column(DateTime, nullable=False)
-
-
 class AdminLoginEvent(Base):
+    role = Column(String(40), nullable=True)
     __tablename__ = "admin_login_events"
 
     id = Column(Integer, primary_key=True)
@@ -296,3 +298,17 @@ class EmailLoginCode(Base):
     expires_at = Column(DateTime, nullable=False)
     attempts = Column(Integer, default=0)
     created_at = Column(DateTime, default=utcnow)
+
+
+class NewsletterSubscriber(Base):
+    __tablename__ = "newsletter_subscribers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String(320), unique=True, nullable=False, index=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    unsubscribe_token = Column(String(64), unique=True, nullable=False, index=True)
+    subscribed_at = Column(DateTime, default=utcnow, nullable=False)
+    unsubscribed_at = Column(DateTime, nullable=True)
+    welcome_sent_at = Column(DateTime, nullable=True)
+    last_sent_at = Column(DateTime, nullable=True)
+    last_article_id = Column(Integer, nullable=True)

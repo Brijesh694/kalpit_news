@@ -1,156 +1,131 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
-import { acceptAdminInvite, getAuthLockoutStatus, loginAdmin, verifyAdminTotp } from '../services/api';
-import '../admin/admin.css';
+﻿import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Eye, EyeOff, Mail, ShieldCheck } from 'lucide-react';
+import { acceptAdminInvite, requestAdminCode, loginAdmin, verifyAdminEmail } from '../services/api';
 
-const inputClass = 'mt-1 block w-full rounded-lg border border-[#14213D]/20 bg-[#FBF8F1] px-3 py-2.5 text-sm focus:border-[#C9A227] focus:outline-none';
+const field = 'mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base font-normal text-slate-950 outline-violet-600';
+const link = 'inline-flex items-center justify-center gap-2 text-sm font-semibold text-violet-700 hover:underline disabled:opacity-50';
 
 export default function AdminLoginGate({ onSuccess, onBackToSite, inviteToken, branding }) {
-  const [joining] = useState(Boolean(inviteToken));
+  const [step, setStep] = useState(1);
+  const [joining, setJoining] = useState(Boolean(inviteToken));
+  const [invite, setInvite] = useState(inviteToken);
+  const [identifier, setIdentifier] = useState('');
+  const [challenge, setChallenge] = useState('');
+  const [code, setCode] = useState('');
+  const [verified, setVerified] = useState(null);
+  const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [challenge, setChallenge] = useState(null);
-  const [totpCode, setTotpCode] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [lockout, setLockout] = useState(0);
-  const locked = lockout > 0;
-  const site = branding?.site_name || 'Kalpit News';
+  const [alreadySent, setAlreadySent] = useState(false);
+  const [resend, setResend] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    if (!inviteToken) getAuthLockoutStatus().then((result) => {
-      if (active && result.locked) setLockout(result.retry_after);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [inviteToken]);
+    if (!resend) return;
+    const timer = setTimeout(() => setResend(resend - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resend]);
 
-  useEffect(() => {
-    if (!locked) return;
-    const timer = setInterval(() => setLockout((current) => Math.max(0, current - 1)), 1000);
-    return () => clearInterval(timer);
-  }, [locked]);
+  function restart() {
+    setStep(1);
+    setJoining(Boolean(invite));
+    setIdentifier('');
+    setChallenge('');
+    setCode('');
+    setVerified(null);
+    setFullName('');
+    setUsername('');
+    setPassword('');
+    setVisible(false);
+    setError('');
+    setResend(0);
+  }
 
-  const submitCredentials = async (event) => {
+  async function submit(event, retry = false) {
     event.preventDefault();
-    if (submitting || locked) return;
-    setSubmitting(true);
+    if (busy) return;
+    setBusy(true);
     setError('');
     try {
-      const result = joining
-        ? await acceptAdminInvite(inviteToken, username.trim(), password)
-        : await loginAdmin(username.trim(), password);
-      setPassword('');
-      if (result.requires_totp) {
-        setChallenge(result);
-        setTotpCode('');
-      } else if (result.access_token) {
-        onSuccess(result);
+      if (step === 1 || retry) {
+        const result = invite
+          ? await acceptAdminInvite(invite, identifier.trim())
+          : await requestAdminCode(identifier.trim(), joining);
+        setInvite(null);
+        setChallenge(result.challenge_token);
+        setCode('');
+        setAlreadySent(Boolean(result.already_sent));
+        setResend(result.retry_after ?? 60);
+        setStep(2);
+      } else if (step === 2) {
+        const result = await verifyAdminEmail(challenge, code);
+        setVerified(result);
+        setFullName(result.full_name);
+        setJoining(result.new_user);
+        setCode('');
+        setStep(3);
+      } else if (step === 3) {
+        const session = await loginAdmin(verified.verification_token, username.trim(), password, fullName.trim());
+        setPassword('');
+        onSuccess(session);
       }
-    } catch (failure) {
-      if (failure.status === 429 && failure.retryAfter) setLockout(failure.retryAfter);
-      setError(failure.message || 'Sign-in failed.');
+    } catch (err) {
+      setError(err.message || 'Please try again.');
+      if (step === 3) setPassword('');
+      if (step === 2 && err.retryAfter) setResend(err.retryAfter);
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
-  };
+  }
 
-  const submitTotp = async (event) => {
-    event.preventDefault();
-    if (submitting || !challenge?.challenge_token) return;
-    setSubmitting(true);
-    setError('');
-    try {
-      const result = await verifyAdminTotp(challenge.challenge_token, totpCode.trim());
-      if (result.access_token) onSuccess(result);
-    } catch (failure) {
-      if (failure.status === 429 && failure.retryAfter) setLockout(failure.retryAfter);
-      setError(failure.message || 'Invalid 2FA code.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const heading = challenge
-    ? '2-Factor Verification'
-    : (joining ? 'Accept admin invitation' : site + ' Admin');
-
+  const headings = ['', invite ? 'Accept invitation' : 'Admin sign in', 'Check your email', joining ? 'Finish account setup' : 'Sign in'];
+  const actions = ['', 'Send email code', 'Verify code', joining ? 'Save and sign in' : 'Sign in'];
   return (
-    <div data-theme="light" className="kn-admin flex min-h-screen items-center justify-center bg-[var(--bg-base)] p-4 text-[var(--text-primary)] [color-scheme:light]">
-      <div className="vd-card w-full max-w-md space-y-5 p-6 sm:p-8">
-        <header className="space-y-3 border-b-2 border-[#C9A227] pb-4 text-center">
-          <img src={branding?.logo_light || '/brand/logo-light.svg'} alt={site} className="mx-auto h-9 w-auto object-contain" />
-          <h1 className="font-editorial text-2xl font-bold">{heading}</h1>
-        </header>
-
-        {locked && <p role="alert" className="rounded-lg bg-[#7A1F2B]/10 p-3 text-sm text-[#7A1F2B]">Too many attempts. Try again in {lockout} seconds.</p>}
-        {error && !locked && <p role="alert" className="rounded-lg bg-[#7A1F2B]/10 p-3 text-sm text-[#7A1F2B]">{error}</p>}
-
-        {challenge ? (
-          <form onSubmit={submitTotp} className="space-y-4 text-sm">
-            <p className="text-center text-xs text-[#5B6475]">
-              Signed in as <strong>{challenge.username}</strong> ({challenge.role}). Enter the 6-digit code from your authenticator app.
-            </p>
-
-            <label className="block font-semibold">
-              6-digit authenticator code
-              <input
-                required
-                autoFocus
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9\s-]{6,12}"
-                maxLength={12}
-                placeholder="000000"
-                value={totpCode}
-                onChange={(event) => setTotpCode(event.target.value)}
-                disabled={submitting || locked}
-                className={inputClass + ' text-center font-mono text-lg tracking-[0.25em]'}
-              />
-            </label>
-
-            <button type="submit" disabled={submitting || locked} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#14213D] px-4 py-3 font-semibold text-white disabled:opacity-50 cursor-pointer">
-              <ShieldCheck size={17} />
-              {submitting ? 'Verifying…' : 'Verify & Sign in'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setChallenge(null); setTotpCode(''); setError(''); }}
-              className="mx-auto block text-xs font-semibold text-[#5B6475] hover:underline cursor-pointer"
-            >
-              Use a different account
-            </button>
+    <main data-theme="light" className="grid min-h-dvh place-items-center bg-[#f4f5fa] p-4 text-slate-950 [color-scheme:light]">
+      <section className="w-full max-w-md space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/60 sm:p-8">
+        <img className="mx-auto h-9 max-w-full" src={branding?.logo_light || '/brand/logo-light.svg'} alt={branding?.site_name || 'Kalpit News'} />
+        {step > 0 && step < 4 && <div className="flex gap-2" aria-label={'Step ' + step + ' of 3'}>
+          {[1,2,3].map(n => <span key={n} className={'h-1 flex-1 rounded ' + (step >= n ? 'bg-violet-600' : 'bg-slate-100')} />)}
+        </div>}
+        <h1 aria-live="polite" className="text-center text-2xl font-extrabold">{headings[step]}</h1>
+          <form key={step} className="space-y-4 text-sm" onSubmit={submit}>
+            {step === 1 && <>
+              <p className="text-slate-600">{joining ? 'Enter the Gmail address on your invitation.' : 'We will send a code to your saved email. If you share a name, use your username.'}</p>
+              <label className="block font-semibold">{joining ? 'Gmail address' : 'Name, username or email'}
+                <input autoFocus required className={field} autoComplete={joining ? 'email' : 'username'} type={joining ? 'email' : 'text'} maxLength={100}
+                  value={identifier} onChange={e => setIdentifier(e.target.value)} />
+              </label>
+            </>}
+            {step === 2 && <>
+              <Mail className="mx-auto text-violet-600"/>
+              <p className="text-center text-slate-600">{alreadySent ? 'Use the code we sent less than a minute ago.' : joining ? 'We sent a six-digit code to ' + identifier.trim() + '. Check Spam if you do not see it.' : 'If the account matches, check its inbox for a six-digit code.'} Codes expire after five minutes.</p>
+              <label className="block font-semibold">Email code
+                <input required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
+                  className={field + ' text-center font-mono tracking-[.4em]'} value={code} onChange={e => setCode(e.target.value.replace(/[^0-9]/g, ''))}/>
+              </label>
+              <button className={link} type="button" disabled={busy || resend > 0} onClick={e => submit(e, true)}>{resend ? 'Resend in ' + resend + 's' : 'Resend code'}</button>
+            </>}
+            {step === 3 && <>
+              <p className="flex items-center gap-2 break-all rounded-xl bg-emerald-50 p-3 text-emerald-800"><ShieldCheck className="shrink-0" size={18}/>Verified {verified.email}</p>
+              {joining && <label className="block font-semibold">Full name<input required autoFocus autoComplete="name" maxLength={100} className={field} value={fullName} onChange={e => setFullName(e.target.value)}/></label>}
+              <label className="block font-semibold">Username
+                <input required autoFocus={!joining} autoComplete="username" maxLength={80} minLength={joining ? 3 : 1} className={field} value={username} onChange={e => setUsername(e.target.value)}/>
+              </label>
+              <label className="block font-semibold">Password
+                <span className="relative block">
+                  <input required autoComplete={joining ? 'new-password' : 'current-password'} type={visible ? 'text' : 'password'} minLength={joining ? 12 : 1} maxLength={256} className={field + ' pr-12'} value={password} onChange={e => setPassword(e.target.value)}/>
+                  <button type="button" aria-label={visible ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2" onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
+                </span>
+                {joining && <span className="mt-1 block text-xs font-normal text-slate-600">Use at least 12 characters.</span>}
+              </label>
+            </>}
+            {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">{error}</p>}
+            <button disabled={busy} className="w-full rounded-xl bg-violet-600 p-3 font-bold text-white hover:bg-violet-700 disabled:opacity-60">{busy ? 'Please wait...' : actions[step]}</button>
           </form>
-        ) : (
-          <form onSubmit={submitCredentials} className="space-y-4 text-sm">
-            <label className="block font-semibold">Username
-              <input required autoComplete="username" value={username} minLength={joining ? 3 : undefined} maxLength={80}
-                onChange={(event) => setUsername(event.target.value)} disabled={locked || submitting} className={inputClass} />
-            </label>
-            <label className="block font-semibold">Password
-              <span className="relative block">
-                <input required type={showPassword ? 'text' : 'password'} autoComplete={joining ? 'new-password' : 'current-password'}
-                  minLength={joining ? 12 : undefined} maxLength={256} value={password}
-                  onChange={(event) => setPassword(event.target.value)} disabled={locked || submitting} className={inputClass + ' pr-10'} />
-                <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
-              </span>
-              {joining && <span className="mt-1 block text-xs font-normal text-[#5B6475]">Use at least 12 characters.</span>}
-            </label>
-
-            <button type="submit" disabled={submitting || locked} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#14213D] px-4 py-3 font-semibold text-white disabled:opacity-50 cursor-pointer">
-              <Lock size={17} />
-              {submitting ? 'Verifying…' : joining ? 'Create account' : 'Sign in'}
-            </button>
-          </form>
-        )}
-
-        <button type="button" onClick={onBackToSite} className="mx-auto flex items-center gap-1 text-xs text-[#5B6475] cursor-pointer">
-          <ArrowLeft size={14} /> Back to public site
-        </button>
-      </div>
-    </div>
+        <div className="text-center"><button disabled={busy} type="button" className={link} onClick={step > 1 ? restart : onBackToSite}><ArrowLeft size={15}/>{step > 1 ? 'Start again' : 'Back to site'}</button></div>
+      </section>
+    </main>
   );
 }

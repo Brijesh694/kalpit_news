@@ -1,3 +1,4 @@
+import { Cookie } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 
 const CONSENT_KEY = 'kn_analytics_consent';
@@ -48,14 +49,23 @@ export default function AnalyticsConsent({ integrations, preferencesOpen, onClos
     }
   };
 
-  if ((!ga4 && !clarity) || (decision && !preferencesOpen)) return null;
+  if (decision && !preferencesOpen) return null;
   return (
-    <aside aria-label="Analytics preferences" className="kn-card fixed bottom-4 left-4 right-4 z-50 max-w-lg space-y-3 p-4 shadow-xl">
-      <h2 className="font-bold">Analytics preferences</h2>
-      <p className="text-sm">Allow optional analytics to help us understand how the site is used.</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => choose('declined')} className="rounded border border-[var(--kn-divider)] px-3 py-2 text-sm">Decline</button>
-        <button type="button" onClick={() => choose('accepted')} className="rounded bg-[#0C399C] px-3 py-2 text-sm text-white">Allow analytics</button>
+    <aside aria-labelledby="cookie-title" className="fixed right-3 sm:right-4 w-[calc(100%_-_1.5rem)] bottom-[max(5rem,env(safe-area-inset-bottom))] z-[100] max-h-[calc(100dvh_-_6rem)] max-w-[360px] overflow-auto rounded-xl border border-white/10 bg-[#151927]/95 p-4 text-slate-100 shadow-2xl backdrop-blur-sm">
+      <div className="flex items-start gap-2.5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-400">
+          <Cookie size={17} aria-hidden="true" />
+        </span>
+        <div>
+          <h2 id="cookie-title" className="text-sm font-extrabold uppercase leading-5">Cookie &amp; Privacy Settings</h2>
+          <p className="mt-1 text-[13px] leading-5 text-slate-300">
+            Necessary cookies keep this site working. Optional analytics help us measure readership.
+          </p>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap justify-end gap-2 text-[13px] font-bold">
+        <button type="button" onClick={() => choose('declined')} className="min-h-10 rounded-lg border border-white/15 bg-[#0e101a] px-3 hover:bg-slate-800">Necessary Only</button>
+        <button type="button" onClick={() => choose('accepted')} className="min-h-10 rounded-lg bg-violet-600 px-3 text-white hover:bg-violet-700">Accept All</button>
       </div>
     </aside>
   );

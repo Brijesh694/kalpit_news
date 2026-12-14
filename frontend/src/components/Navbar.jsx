@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Calendar,
+  Calendar, Newspaper, Landmark, MapPin, Globe, BriefcaseBusiness, Cpu,
+  Trophy, Clapperboard, Atom, HeartPulse,
   Menu,
   Search,
   X,
@@ -10,16 +11,16 @@ import {
 } from 'lucide-react';
 
 const NAV_CATEGORIES = [
-  'All',
-  'India',
-  'Gujarat',
-  'World',
-  'Business',
-  'Tech',
-  'Sports',
-  'Entertainment',
-  'Science',
-  'Health'
+  ['All', Newspaper],
+  ['India', Landmark],
+  ['Gujarat', MapPin],
+  ['World', Globe],
+  ['Business', BriefcaseBusiness],
+  ['Tech', Cpu],
+  ['Sports', Trophy],
+  ['Entertainment', Clapperboard],
+  ['Science', Atom],
+  ['Health', HeartPulse],
 ];
 
 export default function Navbar({
@@ -277,63 +278,35 @@ export default function Navbar({
         </form>
       )}
 
-      {/* Desktop Category Navigation */}
       <nav
         aria-label="News categories"
-        className="hidden lg:block border-t border-[var(--kn-divider)] bg-[var(--kn-surface)]"
+        className={`${mobileOpen ? 'block' : 'hidden'} lg:block border-t border-[var(--kn-divider)] bg-[var(--kn-surface)]`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1 overflow-x-auto">
-
-          {NAV_CATEGORIES.map((cat) => {
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-3 sm:px-6 lg:flex-nowrap lg:gap-1 lg:overflow-x-auto lg:px-8 lg:py-2 xl:gap-2">
+          {NAV_CATEGORIES.map(([cat, Icon]) => {
             const active = selectedCategory === cat;
-
             return (
               <button
                 key={cat}
                 type="button"
-                onClick={() => onSelectCategory?.(cat)}
-                className={`px-3.5 py-2.5 text-xs font-bold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
-                  active
-                    ? 'border-[var(--kn-blue)] text-[var(--kn-blue)]'
-                    : 'border-transparent text-[var(--kn-muted)] hover:text-[var(--kn-ink)]'
-                }`}
-              >
-                {cat === 'All' ? 'Top Stories' : cat}
-              </button>
-            );
-          })}
-
-        </div>
-      </nav>
-
-      {/* Mobile Category Navigation */}
-      {mobileOpen && (
-        <div className="lg:hidden border-t border-[var(--kn-divider)] bg-[var(--kn-bg)] px-4 py-3 flex flex-wrap gap-2">
-
-          {NAV_CATEGORIES.map((cat) => {
-            const active = selectedCategory === cat;
-
-            return (
-              <button
-                key={cat}
-                type="button"
+                aria-pressed={active}
                 onClick={() => {
                   onSelectCategory?.(cat);
                   setMobileOpen(false);
                 }}
-                className={`px-3 py-2 rounded-[6px] text-xs font-bold cursor-pointer ${
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--kn-blue)] ${
                   active
-                    ? 'bg-[#0C399C] text-white'
-                    : 'bg-[var(--kn-surface)] border border-[var(--kn-divider)] text-[var(--kn-ink)]'
+                    ? 'bg-blue-700 text-white shadow-sm'
+                    : 'text-[var(--kn-ink)] bg-blue-500/5 lg:bg-transparent hover:bg-blue-500/10 hover:text-[var(--kn-blue)]'
                 }`}
               >
+                <Icon aria-hidden="true" size={15} className={active ? '' : 'text-[var(--kn-blue)] lg:hidden xl:block'} />
                 {cat === 'All' ? 'Top Stories' : cat}
               </button>
             );
           })}
-
         </div>
-      )}
+      </nav>
 
     </header>
   );

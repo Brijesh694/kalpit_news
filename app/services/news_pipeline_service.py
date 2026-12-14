@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database.models import NewsArticle, NewsCategory, PipelineSource, PipelineTopic
 from app.services.dedupe import dedupe_key, is_near_duplicate, normalize_title, title_tokens
-from app.services.image_service import fetch_news_image
+from app.services.image_service import fetch_news_image, get_used_image_urls
+from app.services.newsletter_service import notify_subscribers_async
 from app.services.pipeline_observability import record_dedup, record_stage, record_tokens, track_cycle
 from app.services.pipeline_sources import FeedError, feed_entries, fetch_public_feed
 from app.services.news_seed_service import slugify
@@ -197,6 +198,12 @@ def _parse_llm_json(content: str) -> Optional[dict]:
     return None
 
 
+NVIDIA_FALLBACK_MODELS: Tuple[str, ...] = (
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+)
+
+
 def _write_with_nvidia(headline: str, category: str, context_text: str, language: str = "en", article_type: str = "REPORT") -> Optional[dict]:
     if not settings.NVIDIA_API_KEY or "placeholder" in settings.NVIDIA_API_KEY:
         logger.warning("NVIDIA_API_KEY missing; cannot draft articles")
@@ -211,32 +218,40 @@ def _write_with_nvidia(headline: str, category: str, context_text: str, language
         "Return strict JSON only with keys: title, summary (2-3 sentences), body_markdown "
         "(with ## headings), key_takeaways (array of 3), faq (array of 2 objects {q,a}), tags (array of 4)."
     )
-    try:
-        r = httpx.post(
-            f"{settings.NVIDIA_BASE_URL.rstrip('/')}/chat/completions",
-            headers={"Authorization": f"Bearer {settings.NVIDIA_API_KEY}", "Content-Type": "application/json"},
-            json={
-                "model": settings.NVIDIA_MODEL_NAME,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": settings.LLM_TEMPERATURE,
-                "max_tokens": settings.LLM_MAX_TOKENS,
-            },
-            timeout=float(settings.LLM_TIMEOUT),
-        )
-        record_provider_response("NVIDIA NIM", r.status_code)
-        if r.status_code != 200:
-            logger.warning("LLM HTTP %s: %s", r.status_code, r.text[:200])
-            return None
-        payload = r.json()
-        record_tokens(payload)
-        return _parse_llm_json(payload["choices"][0]["message"]["content"])
-    except httpx.RequestError:
-        record_provider_response("NVIDIA NIM", None)
-        logger.exception("LLM request failed")
-        return None
-    except Exception:
-        logger.exception("LLM request failed")
-        return None
+    models_to_try = list(dict.fromkeys(m for m in (settings.NVIDIA_MODEL_NAME, *NVIDIA_FALLBACK_MODELS) if m))
+    url = f"{settings.NVIDIA_BASE_URL.rstrip('/')}/chat/completions"
+    headers = {"Authorization": f"Bearer {settings.NVIDIA_API_KEY}", "Content-Type": "application/json"}
+    for model_name in models_to_try:
+        try:
+            r = httpx.post(
+                url,
+                headers=headers,
+                json={
+                    "model": model_name,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": settings.LLM_TEMPERATURE,
+                    "max_tokens": settings.LLM_MAX_TOKENS,
+                },
+                timeout=float(settings.LLM_TIMEOUT),
+            )
+            record_provider_response("NVIDIA NIM", r.status_code)
+            if r.status_code != 200:
+                logger.warning("LLM HTTP %s (%s): %s", r.status_code, model_name, r.text[:200])
+                if r.status_code in (401, 403):
+                    return None
+                continue
+            payload = r.json()
+            record_tokens(payload)
+            parsed = _parse_llm_json(payload["choices"][0]["message"].get("content") or "")
+            if parsed:
+                return parsed
+            logger.warning("LLM returned unparseable JSON (%s)", model_name)
+        except httpx.RequestError:
+            record_provider_response("NVIDIA NIM", None)
+            logger.exception("LLM request failed (%s)", model_name)
+        except Exception:
+            logger.exception("LLM request failed (%s)", model_name)
+    return None
 
 
 def completeness_score(body: str, summary: str, takeaways: list, faq: list, has_context: bool) -> float:
@@ -352,7 +367,7 @@ def _draft_and_store(
     record_stage("image")
     if progress:
         progress("image")
-    img_url, img_attr = fetch_news_image(final_title, cat)
+    img_url, img_attr = fetch_news_image(final_title, cat, exclude_urls=get_used_image_urls(db))
     record_stage("store")
     now = utcnow()
     if cand.get("category_id"):
@@ -397,6 +412,8 @@ def _draft_and_store(
         }, synchronize_session=False)
     db.commit()
     db.refresh(art)
+    if status == "PUBLISHED":
+        notify_subscribers_async([art.id], respect_cooldown=True)
     return art, {
         "PUBLISHED": "published", "IN_REVIEW": "held_for_review", "READY": "ready", "DRAFT": "draft",
     }[status]
@@ -426,6 +443,7 @@ def run_news_cycle_detailed(
             ready.published_at = utcnow()
             db.commit()
             db.refresh(ready)
+            notify_subscribers_async([ready.id], respect_cooldown=True)
             return ready, "published"
 
     taxonomy_category = db.query(NewsCategory).filter_by(name=category).first() if category else None

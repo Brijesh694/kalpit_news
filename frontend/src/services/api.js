@@ -128,11 +128,15 @@ export async function postArticleComment(id, authorName, content) {
   });
 }
 
-export async function sendFooterContactMail(email, message = '') {
-  return requestJson('/api/v1/auth/contact', {
+export async function subscribeNewsletter(email) {
+  return requestJson('/api/v1/newsletter/subscribe', {
     method: 'POST',
-    body: JSON.stringify({ email, message }),
+    body: JSON.stringify({ email }),
   });
+}
+
+export async function sendFooterContactMail(email, message = '') {
+  return subscribeNewsletter(email);
 }
 
 // Reader Auth
@@ -190,21 +194,22 @@ export async function getAuthLockoutStatus() {
   return requestJson('/api/v1/auth/lockout-status', { cache: 'no-store' });
 }
 
-export async function loginAdmin(username, password) {
-  const data = await requestJson('/api/v1/auth/login', {
-    method: 'POST',
-    credentials: 'include',
-    body: JSON.stringify({ username, password }),
+export function requestAdminCode(identifier, new_user) {
+  return requestJson('/api/v1/auth/admin-email/send', {
+    method: 'POST', body: JSON.stringify({ identifier, new_user }),
   });
-  rememberAdminSession(data);
-  return data;
 }
 
-export async function verifyAdminTotp(challengeToken, code) {
-  const data = await requestJson('/api/v1/auth/totp/verify', {
-    method: 'POST',
-    credentials: 'include',
-    body: JSON.stringify({ challenge_token: challengeToken, code }),
+export function verifyAdminEmail(challenge_token, code) {
+  return requestJson('/api/v1/auth/admin-email/verify', {
+    method: 'POST', body: JSON.stringify({ challenge_token, code }),
+  });
+}
+
+export async function loginAdmin(verification_token, username, password, full_name) {
+  const data = await requestJson('/api/v1/auth/login', {
+    method: 'POST', credentials: 'include',
+    body: JSON.stringify({ verification_token, username, password, full_name }),
   });
   rememberAdminSession(data);
   return data;
@@ -217,9 +222,9 @@ function rememberAdminSession(data) {
   } catch {}
 }
 
-export async function acceptAdminInvite(token, username, password) {
+export async function acceptAdminInvite(token, email) {
   const data = await requestJson('/api/v1/auth/invites/accept', {
-    method: 'POST', credentials: 'include', body: JSON.stringify({ token, username, password }),
+    method: 'POST', credentials: 'include', body: JSON.stringify({ token, email }),
   });
   rememberAdminSession(data);
   return data;

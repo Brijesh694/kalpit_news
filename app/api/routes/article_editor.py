@@ -15,7 +15,7 @@ from app.api.routes.auth import admin_bearer, require_admin
 from app.config import get_settings
 from app.database.models import ArticleImage, NewsArticle
 from app.database.session import get_db
-from app.services.image_service import fetch_news_image
+from app.services.image_service import fetch_news_image, get_used_image_urls
 from app.services.provider_health import record_provider_response
 from app.services.news_pipeline_service import SENSITIVE_RE, _write_with_nvidia, completeness_score
 from app.services.taxonomy import category_names
@@ -203,7 +203,11 @@ def generate_image(prompt: str):
 def replace_image(article_id: int, body: ImageChange, db: Session = Depends(get_db)):
     article = get_article(db, article_id, lock=True)
     if body.mode == "stock":
-        article.primary_image_url, article.image_attribution = fetch_news_image(body.prompt.strip() or article.title, article.category)
+        article.primary_image_url, article.image_attribution = fetch_news_image(
+            body.prompt.strip() or article.title,
+            article.category,
+            exclude_urls=get_used_image_urls(db),
+        )
     else:
         encoded = generate_image(body.prompt) if body.mode == "ai" else body.data
         article.primary_image_url = store_article_image(db, article.id, encoded)

@@ -125,6 +125,16 @@ def category_head(page, category, branding=None):
     )))
 
 
+def privacy_head(page: str, branding=None) -> str:
+    base = _site()
+    site_name = branding.site_name if branding else SITE_NAME
+    title = f"Privacy Policy | {site_name}"
+    description = f"Privacy policy, DPDP compliance, cookie usage, and reader data practices for {site_name}."
+    return _inject(page, "\n".join(_meta_block(
+        title, description, f"{base}/privacy-policy", base + DEFAULT_OG_IMAGE, "index, follow", "website", site_name,
+    )))
+
+
 def article_head(page: str, art: NewsArticle, branding=None, index=True) -> str:
     base = _site()
     url = f"{base}/news/{art.slug}"
@@ -219,6 +229,7 @@ def build_sitemap(articles: Iterable[NewsArticle], categories=()) -> str:
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
            'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">']
     out.append(f"  <url><loc>{base}/</loc><changefreq>always</changefreq><priority>1.0</priority></url>")
+    out.append(f"  <url><loc>{base}/privacy-policy</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>")
     for slug, in categories:
         out.append(f"  <url><loc>{_esc(base + '/category/' + slug)}</loc></url>")
     for a in articles:

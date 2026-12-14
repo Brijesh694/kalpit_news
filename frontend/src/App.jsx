@@ -25,12 +25,14 @@ import {
 
 const ArticleDetail = lazy(() => import('./components/ArticleDetail'));
 const AdminPortal = lazy(() => import('./views/AdminPortal'));
+const PrivacyPolicyPage = lazy(() => import('./components/PrivacyPolicyPage'));
 
 const LIKED_KEY = 'kalpit_news_likes';
 
 function parseRoute() {
   const p = window.location.pathname || '/';
   if (p.startsWith('/admin')) return { view: 'admin', slug: null, inviteToken: new URLSearchParams(window.location.hash.slice(1)).get('invite') };
+  if (p === '/privacy-policy') return { view: 'privacy', slug: null };
   if (p === '/latest') return { view: 'latest', slug: null };
   if (p.startsWith('/category/')) return { view: 'latest', slug: null, categorySlug: decodeURIComponent(p.slice('/category/'.length)) };
   if (p.startsWith('/news/')) return { view: 'article', slug: decodeURIComponent(p.replace('/news/', '').split('/')[0]) };
@@ -310,7 +312,15 @@ export default function App() {
       <AdSlot name="header" enabled={route.view === 'article' ? articleAdSlots(siteSettings?.ad_slots).header : siteSettings?.ad_slots.header} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {route.view === 'article' ? (
+        {route.view === 'privacy' ? (
+          <Suspense fallback={<BrandLoader />}>
+            <PrivacyPolicyPage
+              branding={siteSettings?.general}
+              onBack={() => navigate('/')}
+              onCookieSettings={() => setPreferencesOpen(true)}
+            />
+          </Suspense>
+        ) : route.view === 'article' ? (
           <Suspense fallback={<BrandLoader />}>
             <ArticleDetail
               adSlots={articleAdSlots(siteSettings?.ad_slots)}
@@ -435,7 +445,8 @@ export default function App() {
 
       <Footer
         branding={siteSettings?.general}
-        onCookieSettings={siteSettings?.integrations.ga4_id || siteSettings?.integrations.clarity_id ? () => setPreferencesOpen(true) : undefined}
+        onCookieSettings={() => setPreferencesOpen(true)}
+        onOpenPrivacy={() => navigate('/privacy-policy')}
         categories={visibleCategories?.map(({ name }) => name)}
         onSelectCategory={openCategory}
         onOpenAll={() => { setLatestPage(1); navigate('/latest'); }}

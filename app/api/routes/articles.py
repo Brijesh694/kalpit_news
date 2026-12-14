@@ -5,12 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func
+from sqlalchemy import String, func
 from sqlalchemy.orm import Session, defer
 from app.api.routes.auth import admin_bearer, require_admin
 from app.database.models import NewsArticle, TrafficEvent
 from app.database.session import get_db
 from app.services.taxonomy import category_names, list_categories, serialize_category
+from app.services.newsletter_service import notify_subscribers_async
 from app.services.publishing_settings import get_publishing_settings
 from app.utils.timeutil import IST, ist_iso, ist_today_start_utc, utcnow
 
@@ -127,17 +128,26 @@ def list_articles(
         func.coalesce(NewsArticle.pinned_at, NewsArticle.published_at).desc().nulls_last(),
         NewsArticle.id.desc(),
     ).offset(offset).limit(limit).all()
-    read_times = {}
+    read_stats = {}
     if status == "ALL" and rows:
-        read_times = dict(
-            db.query(TrafficEvent.article_slug, func.avg(TrafficEvent.duration_seconds))
+        stats_rows = (
+            db.query(
+                TrafficEvent.article_slug,
+                func.count(func.distinct(func.coalesce(TrafficEvent.session_id, func.cast(TrafficEvent.id, String)))),
+                func.avg(func.nullif(TrafficEvent.duration_seconds, 0)),
+                func.coalesce(func.sum(TrafficEvent.duration_seconds), 0),
+            )
             .filter(
                 TrafficEvent.article_slug.in_([article.slug for article in rows]),
-                TrafficEvent.duration_seconds > 0,
                 TrafficEvent.device_name != "Bot",
             )
-            .group_by(TrafficEvent.article_slug).all()
+            .group_by(TrafficEvent.article_slug)
+            .all()
         )
+        read_stats = {
+            slug: (readers_cnt, avg_sec, tot_sec)
+            for slug, readers_cnt, avg_sec, tot_sec in stats_rows
+        }
     return {
         "total": total,
         "limit": limit,
@@ -145,7 +155,15 @@ def list_articles(
         "articles": [
             {
                 **_serialize(a, include_content=include_content or status == "ALL"),
-                **({"avg_read_seconds": round(read_times[a.slug]) if a.slug in read_times else None} if status == "ALL" else {}),
+                **(
+                    {
+                        "readers_count": read_stats[a.slug][0] if a.slug in read_stats else 0,
+                        "avg_read_seconds": round(read_stats[a.slug][1]) if a.slug in read_stats and read_stats[a.slug][1] is not None else None,
+                        "total_read_seconds": int(read_stats[a.slug][2] or 0) if a.slug in read_stats else 0,
+                    }
+                    if status == "ALL"
+                    else {}
+                ),
             }
             for a in rows
         ],
@@ -184,6 +202,7 @@ def update_status(article_id: int, body: StatusUpdate, db: Session = Depends(get
     art = db.query(NewsArticle).filter(NewsArticle.id == article_id, NewsArticle.deleted_at.is_(None)).with_for_update().first()
     if not art:
         raise HTTPException(status_code=404, detail="Article not found.")
+    was_published = art.status == "PUBLISHED"
     art.status = body.status
     if body.status != "PUBLISHED":
         art.is_pinned = False
@@ -197,6 +216,8 @@ def update_status(article_id: int, body: StatusUpdate, db: Session = Depends(get
     if body.status == "PUBLISHED" and not art.published_at:
         art.published_at = utcnow()
     db.commit()
+    if body.status == "PUBLISHED" and not was_published:
+        notify_subscribers_async([art.id], respect_cooldown=False)
     return {"status": "ok", "article_status": art.status}
 
 
@@ -256,16 +277,25 @@ def review_queue(limit: int = Query(100, le=200), offset: int = Query(0, ge=0), 
 
 @router.post("/publish/batch")
 def batch_publish(req: BatchPublish, db: Session = Depends(get_db), _: str = Depends(require_admin)):
-    updated = (
-        db.query(NewsArticle)
+    target_ids = [
+        row[0]
+        for row in db.query(NewsArticle.id)
         .filter(NewsArticle.id.in_(req.article_ids), NewsArticle.status != "PUBLISHED", NewsArticle.deleted_at.is_(None))
-        .update({
-            NewsArticle.status: "PUBLISHED",
-            NewsArticle.published_at: func.coalesce(NewsArticle.published_at, utcnow()),
-            NewsArticle.removal_reason: None,
-        }, synchronize_session=False)
-    )
-    db.commit()
+        .all()
+    ]
+    updated = 0
+    if target_ids:
+        updated = (
+            db.query(NewsArticle)
+            .filter(NewsArticle.id.in_(target_ids))
+            .update({
+                NewsArticle.status: "PUBLISHED",
+                NewsArticle.published_at: func.coalesce(NewsArticle.published_at, utcnow()),
+                NewsArticle.removal_reason: None,
+            }, synchronize_session=False)
+        )
+        db.commit()
+        notify_subscribers_async(target_ids, respect_cooldown=False)
     return {"published_count": updated}
 
 

@@ -1,18 +1,48 @@
 import re
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import case, func
+from sqlalchemy import String, case, func
 from sqlalchemy.orm import Session
 from app.api.routes.auth import require_admin
 from app.config import get_settings
-from app.database.models import AutomationFailure, NewsArticle, TrafficEvent
+from app.database.models import AutomationFailure, NewsArticle, ReaderUser, TrafficEvent
 from app.database.session import get_db
 from app.utils.timeutil import IST, ist_iso, ist_today_start_utc, utcnow
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
+
+
+def _visit_display_name(path: str, title: str | None) -> str:
+    if title:
+        return title
+    clean = (path or "/").strip()
+    if clean in ("/", "/app", "/app/"):
+        return "Home Page"
+    if clean == "/latest":
+        return "All News"
+    if clean.startswith("/category/"):
+        slug = clean[len("/category/"):].strip("/")
+        return f"Category: {slug.replace('-', ' ').title()}" if slug else "Category"
+    return clean
+
+
+def _signed_in_reader_name(request: Request, db: Session) -> str | None:
+    tok = request.cookies.get("kalpit_reader_session")
+    if not tok:
+        return None
+    try:
+        claims = jwt.decode(tok, get_settings().JWT_SECRET_KEY, algorithms=[get_settings().JWT_ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+    if claims.get("role") == "READER" and claims.get("sub"):
+        user = db.query(ReaderUser).filter(ReaderUser.email == claims["sub"]).first()
+        if user:
+            return (user.name or user.email or "").strip()[:160] or None
+    return None
 
 
 def referrer_host(value):
@@ -49,10 +79,21 @@ def dashboard_analytics(db: Session = Depends(get_db)):
         .filter(NewsArticle.status == "PUBLISHED")
     )
     visits = func.count(TrafficEvent.id)
+    readers = func.count(func.distinct(func.coalesce(TrafficEvent.session_id, func.cast(TrafficEvent.id, String))))
+    avg_read = func.avg(func.nullif(TrafficEvent.duration_seconds, 0))
+    total_read = func.coalesce(func.sum(TrafficEvent.duration_seconds), 0)
     top_articles = (
-        recorded_article_traffic.with_entities(NewsArticle.slug, NewsArticle.title, NewsArticle.category, visits)
+        recorded_article_traffic.with_entities(
+            NewsArticle.slug,
+            NewsArticle.title,
+            NewsArticle.category,
+            readers,
+            visits,
+            avg_read,
+            total_read,
+        )
         .group_by(NewsArticle.slug, NewsArticle.title, NewsArticle.category)
-        .order_by(visits.desc(), NewsArticle.slug)
+        .order_by(readers.desc(), visits.desc(), NewsArticle.slug)
         .limit(10)
         .all()
     )
@@ -77,10 +118,56 @@ def dashboard_analytics(db: Session = Depends(get_db)):
         .limit(8)
         .all()
     )
+    today_rows = (
+        traffic.filter(TrafficEvent.created_at >= today)
+        .outerjoin(NewsArticle, NewsArticle.slug == TrafficEvent.article_slug)
+        .with_entities(
+            TrafficEvent.id,
+            TrafficEvent.path,
+            TrafficEvent.article_slug,
+            TrafficEvent.reader_name,
+            TrafficEvent.device_name,
+            TrafficEvent.source_name,
+            TrafficEvent.duration_seconds,
+            TrafficEvent.created_at,
+            NewsArticle.title,
+            NewsArticle.category,
+        )
+        .order_by(TrafficEvent.created_at.desc(), TrafficEvent.id.desc())
+        .limit(100)
+        .all()
+    )
     return {
         "daily_visits": daily_visits,
         "visits_today": daily_visits[-1]["visits"],
-        "top_articles": [{"slug": slug, "title": title, "category": category, "visits": count} for slug, title, category, count in top_articles],
+        "today_visits": [
+            {
+                "id": ev_id,
+                "name": _visit_display_name(ev_path, art_title),
+                "path": ev_path,
+                "article_slug": ev_slug,
+                "category": art_cat,
+                "reader_name": reader_name,
+                "device": device_name,
+                "source": source_name,
+                "duration_seconds": dur or 0,
+                "visited_at": ist_iso(created_at),
+            }
+            for ev_id, ev_path, ev_slug, reader_name, device_name, source_name, dur, created_at, art_title, art_cat in today_rows
+        ],
+        "top_articles": [
+            {
+                "rank": idx,
+                "slug": slug,
+                "title": title,
+                "category": category,
+                "readers": reader_count,
+                "visits": visit_count,
+                "avg_read_seconds": round(avg_sec) if avg_sec else 0,
+                "total_read_seconds": int(tot_sec or 0),
+            }
+            for idx, (slug, title, category, reader_count, visit_count, avg_sec, tot_sec) in enumerate(top_articles, start=1)
+        ],
         "category_performance": [
             {"category": name or "Uncategorized", "visits": category_visits.get(name, 0), "published": category_published.get(name, 0)}
             for name in categories
@@ -96,6 +183,7 @@ def dashboard_analytics(db: Session = Depends(get_db)):
 
 class TrackRequest(BaseModel):
     path: str = "/"
+    search: Optional[str] = ""
     referrer: Optional[str] = ""
     article_slug: Optional[str] = None
     timezone: Optional[str] = ""
@@ -103,8 +191,59 @@ class TrackRequest(BaseModel):
     is_heartbeat: bool = False
 
 
-def classify_source(ref: str = "", ua: str = ""):
-    r = referrer_host(ref) or ""
+_SOCIAL_DOMAINS = {
+    "facebook.com": "Facebook",
+    "fb.com": "Facebook",
+    "instagram.com": "Instagram",
+    "t.co": "X",
+    "twitter.com": "X",
+    "x.com": "X",
+    "linkedin.com": "LinkedIn",
+    "lnkd.in": "LinkedIn",
+    "youtube.com": "YouTube",
+    "youtu.be": "YouTube",
+    "whatsapp.com": "WhatsApp",
+    "wa.me": "WhatsApp",
+    "t.me": "Telegram",
+    "telegram.org": "Telegram",
+    "reddit.com": "Reddit",
+    "threads.net": "Threads",
+    "pinterest.com": "Pinterest",
+}
+_SOCIAL_TOKENS = {
+    "facebook": "Facebook",
+    "fb": "Facebook",
+    "instagram": "Instagram",
+    "ig": "Instagram",
+    "twitter": "X",
+    "x": "X",
+    "linkedin": "LinkedIn",
+    "youtube": "YouTube",
+    "whatsapp": "WhatsApp",
+    "telegram": "Telegram",
+    "reddit": "Reddit",
+    "threads": "Threads",
+    "pinterest": "Pinterest",
+    "social": "Social Media",
+}
+_SEARCH_TOKENS = {
+    "google": "Google",
+    "bing": "Bing",
+    "duckduckgo": "DuckDuckGo",
+    "yahoo": "Yahoo",
+    "brave": "Brave Search",
+}
+_EMAIL_DOMAINS = ("mail.google.com", "outlook.live.com", "outlook.office.com", "mail.yahoo.com", "mail.proton.me")
+
+
+def _match_domain(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
+
+
+def classify_source(ref: str = "", ua: str = "", search: str = "", site_host: str = ""):
+    r = (referrer_host(ref) or "").lower()
+    if site_host and r == site_host.split(":", 1)[0].lower():
+        r = ""
     u = (ua or "").lower()
     if "gptbot" in u or "oai-searchbot" in u:
         return "ChatGPT (AI Crawler)", "ai_crawler"
@@ -116,14 +255,40 @@ def classify_source(ref: str = "", ua: str = ""):
         return "Googlebot", "search_crawler"
     if "bingbot" in u:
         return "Bingbot", "search_crawler"
+
+    params = parse_qs((search or "").lstrip("?"))
+    utm_source = (params.get("utm_source", [""])[0] or "").strip().lower()
+    utm_medium = (params.get("utm_medium", [""])[0] or "").strip().lower()
+    if utm_medium in {"email", "e-mail", "newsletter"} or utm_source in {"email", "newsletter", "mailchimp", "sendgrid", "brevo"} or "mc_cid" in params:
+        return "Email", "email"
+    if utm_source in _SOCIAL_TOKENS or utm_medium in {"social", "social-media", "social_media", "sm"} or "fbclid" in params or "igshid" in params:
+        return _SOCIAL_TOKENS.get(utm_source, "Social Media"), "social"
+    if utm_source in _SEARCH_TOKENS or utm_medium in {"organic", "cpc", "search"} or "gclid" in params:
+        return _SEARCH_TOKENS.get(utm_source, "Google"), "search_engine"
+    if utm_source in {"chatgpt", "openai"}:
+        return "ChatGPT", "ai_search"
+    if utm_source == "perplexity":
+        return "Perplexity", "ai_search"
+    if utm_source == "claude":
+        return "Claude", "ai_search"
+    if utm_medium == "referral" or utm_source:
+        return "Referral", "referral"
+
     if r in {"chatgpt.com", "chat.openai.com", "openai.com"} or r.endswith((".chatgpt.com", ".openai.com")):
         return "ChatGPT", "ai_search"
     if r == "perplexity.ai" or r.endswith(".perplexity.ai"):
         return "Perplexity", "ai_search"
+    if r == "claude.ai" or r.endswith(".claude.ai"):
+        return "Claude", "ai_search"
+    if any(_match_domain(r, dom) for dom in _EMAIL_DOMAINS):
+        return "Email", "email"
+    for dom, label in _SOCIAL_DOMAINS.items():
+        if _match_domain(r, dom):
+            return label, "social"
     if re.search(r"(?:^|\.)google\.[a-z]{2,}(?:\.[a-z]{2})?$", r):
         return "Google", "search_engine"
     for domain, brand in (("bing.com", "Bing"), ("duckduckgo.com", "DuckDuckGo"), ("search.yahoo.com", "Yahoo"), ("search.brave.com", "Brave Search")):
-        if r == domain or r.endswith("." + domain):
+        if _match_domain(r, domain):
             return brand, "search_engine"
     if r:
         return "Referral", "referral"
@@ -144,7 +309,7 @@ def detect_device(ua: str = "") -> str:
 @router.post("/track")
 def track(payload: TrackRequest, request: Request, db: Session = Depends(get_db)):
     ua = request.headers.get("user-agent", "")
-    sname, stype = classify_source(payload.referrer or "", ua)
+    sname, stype = classify_source(payload.referrer or "", ua, payload.search or "", request.headers.get("host", ""))
     session_id = (payload.session_id or "")[:120] or None
     path = (payload.path or "/").split("?", 1)[0].split("#", 1)[0][:300] or "/"
     now = utcnow()
@@ -161,9 +326,9 @@ def track(payload: TrackRequest, request: Request, db: Session = Depends(get_db)
         if not ev or not ev.last_seen_at:
             return {"recorded": False}
         elapsed = (now - ev.last_seen_at).total_seconds()
-        if elapsed < 20:
+        if elapsed < 3:
             return {"recorded": False}
-        ev.duration_seconds = min(3600, (ev.duration_seconds or 0) + min(30, int(elapsed)))
+        ev.duration_seconds = min(3600, (ev.duration_seconds or 0) + min(60, max(1, int(round(elapsed)))))
         ev.last_seen_at = now
         db.commit()
         return {"recorded": True, "duration_seconds": ev.duration_seconds}
@@ -191,6 +356,7 @@ def track(payload: TrackRequest, request: Request, db: Session = Depends(get_db)
         country_code=country,
         city=city,
         session_id=session_id,
+        reader_name=_signed_in_reader_name(request, db),
     )
     db.add(ev)
     db.commit()

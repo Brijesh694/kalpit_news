@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, HttpUrl
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.routes.auth import require_admin
+from app.api.routes.auth import admin_inbox, require_admin
 from app.database.models import AdminUser, AutomationState, SourceRequest, SystemSetting
 from app.database.session import get_db
 from app.services.admin_security import normalize_role
@@ -51,10 +51,13 @@ def list_users(username: str = Depends(require_admin), db: Session = Depends(get
     is_owner = normalize_role(current.role) == "OWNER"
     return [
         {
+            "full_name": user.full_name, "is_self": user.username == username,
+            "pending_approval": bool(user.pending_approval), "pending_setup": bool(user.gmail_login), "email_otp": bool(admin_inbox(user)),
             "id": user.id, "username": user.username, "role": normalize_role(user.role), "is_active": user.is_active,
             "email": user.email if is_owner or user.username == username else None,
         }
         for user in db.query(AdminUser).order_by(AdminUser.username).all()
+        if is_owner or not user.pending_approval
     ]
 
 

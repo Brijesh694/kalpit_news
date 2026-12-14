@@ -5,7 +5,7 @@ import {
   X
 } from 'lucide-react';
 
-import { sendFooterContactMail, submitArticleSourceRequest } from '../services/api';
+import { subscribeNewsletter, submitArticleSourceRequest } from '../services/api';
 
 const SOCIAL_ITEMS = [
   {
@@ -76,13 +76,13 @@ const TOPICS = [
 export default function Footer({
   branding,
   onCookieSettings,
+  onOpenPrivacy,
   categories = TOPICS,
   onSelectCategory,
   onOpenAll,
   onGoHome
 }) {
   const [email, setEmail] = useState('');
-  const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [modal, setModal] = useState(null);
@@ -117,18 +117,14 @@ export default function Footer({
     setStatusMsg('');
 
     try {
-      await sendFooterContactMail(
-        email.trim(),
-        message.trim()
-      );
+      const res = await subscribeNewsletter(email.trim());
 
-      setStatusMsg('Message sent to Kalpit News Desk.');
+      setStatusMsg(res?.message || 'Thanks for subscribing! Latest headlines sent.');
       setEmail('');
-      setMessage('');
 
     } catch (err) {
       setStatusMsg(
-        err.message || 'Could not send right now.'
+        err.message || 'Could not subscribe right now.'
       );
     } finally {
       setSending(false);
@@ -264,7 +260,7 @@ export default function Footer({
 
               <button
                 type="button"
-                onClick={() => setModal('privacy')}
+                onClick={() => (onOpenPrivacy ? onOpenPrivacy() : setModal('privacy'))}
                 className="text-center md:text-left hover:text-white cursor-pointer"
               >
                 Privacy Policy
@@ -290,37 +286,27 @@ export default function Footer({
             >
 
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#93C5FD]">
-                SEND US A MAIL
+                SUBSCRIBE FOR LATEST NEWS
               </p>
 
-              {/* Email Field First */}
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Your email"
-                aria-label="Your email"
-                className="w-full h-9 px-3 rounded-[6px] bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 outline-none focus:border-[#93C5FD]"
-              />
-
-              {/* Message Field and Send Button */}
+              {/* Email Field and Send Button */}
               <div className="flex items-center gap-2">
 
                 <input
-                  type="text"
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Tip, correction, or article code..."
-                  aria-label="Tip, correction, or article code"
-                  className="min-w-0 flex-1 h-9 px-3 rounded-full bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 outline-none focus:border-[#93C5FD]"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Your email"
+                  aria-label="Your email"
+                  className="min-w-0 flex-1 h-9 px-3 rounded-[6px] bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 outline-none focus:border-[#93C5FD]"
                 />
 
                 <button
                   type="submit"
                   disabled={sending}
-                  aria-label="Send mail"
-                  title="Send mail"
+                  aria-label="Subscribe for latest news"
+                  title="Subscribe for latest news"
                   className="w-9 h-9 rounded-full bg-[#0C399C] hover:bg-[#530080] text-white flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
                 >
                   {sending ? (

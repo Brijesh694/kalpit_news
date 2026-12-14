@@ -175,3 +175,37 @@
   color: var(--request-accent);
   padding-block: 1rem;
 }
+
+
+.kn-admin[data-tab="users"]:not([data-theme="dark"]) {
+  --bg-base: #f5f6fa;
+  --input-bg: #f5f6fa;
+  --text-primary: #101524;
+  --text-muted: #58657c;
+  background: var(--bg-base);
+}
+
+.kn-admin[data-tab="users"]:not([data-theme="dark"]) > aside {
+  background: white;
+  color: var(--text-primary);
+  border-color: var(--divider);
+}
+
+.kn-admin[data-tab="users"]:not([data-theme="dark"]) > aside button {
+  color: inherit;
+  border-left: 0;
+  border-radius: 0.875rem;
+}
+
+.kn-admin[data-tab="users"]:not([data-theme="dark"]) > aside button:hover {
+  background: #f2edff;
+}
+
+.kn-admin[data-tab="users"] > aside button[aria-current] {
+  background: #7c3aed;
+  color: white;
+}
+
+.kn-admin[data-tab="users"] > aside button svg {
+  color: currentColor;
+}

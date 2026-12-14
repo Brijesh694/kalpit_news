@@ -454,8 +454,8 @@ export default function AdminPortal({ adminSession, onLockAdmin, onAuthExpired, 
               else setNotice(error.message);
             }
           }}
-          onInvite={async (email, role) => {
-            const res = await saveTabData('users/invites', 'POST', { email, role });
+          onCreateUser={async (email) => {
+            const res = await saveTabData('users', 'POST', { email });
             if (res) {
               const data = await loadUsersBundle();
               setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
@@ -480,23 +480,6 @@ export default function AdminPortal({ adminSession, onLockAdmin, onAuthExpired, 
           }}
           onToggleStatus={async (id, is_active) => {
             const res = await saveTabData(`users/${id}/status`, 'PATCH', { is_active });
-            if (res) {
-              const data = await loadUsersBundle();
-              setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
-            }
-            return Boolean(res);
-          }}
-          onSetupTotp={() => saveTabData('users/totp/setup', 'POST')}
-          onEnableTotp={async (code) => {
-            const res = await saveTabData('users/totp/enable', 'POST', { code });
-            if (res) {
-              const data = await loadUsersBundle();
-              setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
-            }
-            return Boolean(res);
-          }}
-          onResetTotp={async (id) => {
-            const res = await saveTabData(`users/${id}/totp/reset`, 'POST');
             if (res) {
               const data = await loadUsersBundle();
               setTabData((current) => current?.tab === 'users' ? { tab: 'users', data } : current);
